@@ -1,0 +1,221 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Lidbom Solutions AB",
+  "catalog:commitId": "4e86ebb2-9a11-4243-ae75-b9afa03bccec",
+  "catalog:commitTimeStamp": "2026-11-29T03:41:44.6702587Z",
+  "copyright": "Copyright (c) Lidbom Solutions AB. All rights reserved.",
+  "created": "2026-11-29T03:37:16.527Z",
+  "description": "Messaging infrastructure for the Compze framework including command, query, and event handling.",
+  "iconFile": "compze-icon.png",
+  "id": "Compze.Tessaging",
+  "isPrerelease": true,
+  "lastEdited": "2026-11-29T03:41:32.413Z",
+  "licenseExpression": "Apache-2.0",
+  "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+  "listed": true,
+  "packageHash": "ljDZMBM6r9KuNQSpnkO6C9q+cEOjvrMnVEJWYGaRYh0jBcTsz8MOJ3kt6/TQUINm2MOO1QCYMGngdNeZ7GMJew==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 313434,
+  "projectUrl": "https://github.com/mlidbom/Compze",
+  "published": "2026-11-29T03:37:16.527Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "- **An endpoint stops itself, at once, on a fatal failure in its own machinery, and `IEndpoint.Stopped` tells the application.** A fatal failure is one the endpoint can't go on from: its process lock lost under it, a peer answering discovery with this endpoint's own identity, a peer whose advertisement names a type this endpoint can't map, or a background loop or task of Compze's ending on an exception nothing in it expects. Before, the endpoint logged it and ran on without what had failed: a peer it couldn't remember never got the tevents it published, and after losing its process lock it went on handling tessages while another process might claim the endpoint. Now it stops as `StopAsync` with a token already cancelled does: its inbox handles nothing more, and an exactly-once endpoint releases its process lock. `Stopped`, a task that completes when the endpoint has stopped, faults with the failure, and `StopAsync` and disposal throw it. What happens to the process is the application's to decide. A handler's or an observer's failure is not a fatal failure. A class of a consumer's own that implements `IEndpoint` must implement `Stopped`.\n- **`IEndpointHost.Stopped`: completes when every endpoint the host started has stopped,** and faults with what each endpoint that failed failed with. When one of them stops on a failure, the host stops the others. A class of a consumer's own that implements `IEndpointHost` must implement it.\n- **`IEndpoint.StopAsync` called again throws again what stopping threw,** such as the fatal failure that stopped the endpoint, where it did nothing.\n- **Only a peer's absence, or a failure the peer answers with, is retried** when connecting to a peer, delivering to it, or probing whether it is back: a `PeerUnreachableException` or a `TessageDispatchingFailedException`. Any other exception is this endpoint's own failure, and fatal. Before, every exception was retried, an exactly-once delivery forever, so a failure of the endpoint's own, such as of its storage, was only ever logged.\n- **`PeerUnreachableException`: an exchange with another endpoint failed on the wire, before its answer came back,** because nothing listens at its address, the connection broke, or no answer came in time. Whether the endpoint got the tessage is unknown. A typermedia call to an endpoint that isn't there throws it, with the transport's own failure inside, where the named-pipe transport threw `TessageDispatchingFailedException` when its connect timed out and an `IOException` when its pipe broke, and the HTTP transport threw `HttpRequestException`, or `TaskCanceledException` on a timeout.\n- **A failure to record that a delivered tessage was received, or that a delivery failed, is a fatal failure,** where it was logged and delivery went on.\n- **`NavigationSpecification.Post(tommand)` is public,** both overloads, beside `NavigationSpecification.Get(tuery)`: a navigation that starts at a tommand no longer has to start from the `tommand.Post()` extension.\n- **A navigation specification whose last step posts a tommand that returns nothing navigates asynchronously too,** with the new `navigator.NavigateAsync(specification)`, and `navigator.Navigate(specification)` beside it. Its `NavigateOnAsync` is internal, as the generic specification's is, so a `NavigationSpecification` can no longer be subclassed outside Compze.\n- **The navigator parameters of `NavigateOn`, `PostOn` and `GetOn` are named `navigator`,** where they were `busSession` and `bus`.\n- **`IRemoteTypermediaNavigator` is `IRemotableTypermediaNavigator`:** it navigates remotable typermedia wherever it is served, its own endpoint's included (below), so \"remote\" told less than the truth.\n- **An endpoint's remotable navigator executes the remotable tueries and at-most-once typermedia tommands that the endpoint serves itself,** where it waited out its handler-availability patience for another endpoint to serve them, then threw `NoHandlerForTypermediaTypeException`. It executes them as another endpoint would, only without the wire: serialized, through the endpoint's own transport request handling, in a scope or unit of work of their own, so the caller gets copies of what the handler returned, and a handler's exception as `TessageDispatchingFailedException`. A type the endpoint serves itself is executed there even when another endpoint serves it too. So a remotable API behaves the same wherever it is served, and moving it to another endpoint changes nothing for the code that navigates it.\n- **`TessageDispatchingFailedException`'s message says \"Dispatching tessage failed:\" before what failed,** where it said \"Remote exception:\", which the loopback and the transport's own failures made untrue. Its constructor's parameter is named `details`, where it was `remoteExceptionAsString`. The handler's exception in it is labelled \"Exception:\", where it said \"Exception Tessage:\".\n- **An at-most-once typermedia tommand whose unit of work fails after its handler returned is no longer run again.** Its handler is still run again when it throws, up to five times in all. A failure after it returned comes from the commit, or after it, and a commit the database made can still fail at the receiver, such as when the connection drops before the acknowledgment: running the handler again then committed its effects a second time. Now such a post fails, and the caller can't tell whether the tommand's effects committed.\n- **Administration: every endpoint's container has an `ITessagingAdministration`, whose `ThisEndpoint` lists the tessages the endpoint's inbox marked failed and retries them,** in the endpoint's own process. It is an `IAdministrationNavigator`: `ThisEndpoint.GetAsync(EndpointAdministration.FailedTessages)` answers a `FailedTessagesPage` of at most 100, whose `Next` is the tuery of the next page. Each `FailedTessage` tells its sender, its type's name, its body, how many of its tries failed and for how long, when it was marked failed, and what its last try failed with, and holds `Retry`, the tommand that retries it: `ThisEndpoint.PostAsync(failed.Retry)`. A retried tessage is handled as one just received, out of its sender's order, its retry policy starting over; posting a retry for a tessage no longer marked failed does nothing. A best-effort endpoint lists none. The administration API's tueries and tommands are only for `IAdministrationNavigator`, and the application's `IRemoteTypermediaNavigator` doesn't take them. See the page on administering endpoints.\n- **Administration tevents: an endpoint tells observers it declares of each failed try of a tessage's handling (`ITessageTryFailed`) and of each tessage its inbox marks failed (`ITessageMarkedFailed`),** each also typed by the tessage (`ITessageTryFailed<TTessage>`, `ITessageMarkedFailed<TTessage>`). Declared with `EndpointBuilder.ObserveAdministrationTevents(...)` or by overriding `EndpointDeclaration.ObserveAdministrationTevents(IAdministrationTeventObservationRegistrar)`. Publishing one never slows the handling it tells of: each observer has a bounded queue of its own, and what doesn't fit is dropped and told as `IAdministrationTeventsMayHaveBeenMissed`. Each call gets a fresh scope with no transaction, and a throwing observer is reported through the background-exception reporter. A mark is told again after each start of the endpoint, for each tessage still marked failed, so an observer must be safe to hear of a mark more than once. They are not application tevents, and `ObserveTevents` doesn't see them: a failed try's unit of work rolled back.\n- **The inbox's logs of a failed try and of a mark say who sent the tessage and how many of its tries have failed.**\n- **Fixed: the testing host's wait for its endpoints to be at rest timed out when a sender delivered again a tessage its receiver had handled,** as when a host was disposed before the sender marked the tessage as received, and a host over the same databases started. The wait counted a tessage sent as in flight until the receiver handled it, and a receiver acknowledges such a redelivery as a duplicate and handles nothing. Now each side answers for what it holds: an exactly-once tessage is in flight while its sender's delivery stream holds it, until the sender marks it as received, and while an endpoint's inbox is to handle it. So the wait now also waits for each sender to mark what it sent as received, and for the tessages an endpoint's recovery scan takes up at its start.\n- **Works with the database packages of this release, such as Compze.Tessaging.Sqlite 0.8.0-alpha, and not with earlier ones:** their inbox records when a tessage was marked failed, and answers the sender and the count of failed tries of an unhandled tessage. Their changelogs say how to bring an existing database's inbox table along.\n- **Requires newer minor versions of other Compze packages:** Compze.Internals.Logging 0.9.0-alpha (was 0.8.1-alpha), Compze.Internals.SystemCE 0.17.0-internal (was 0.16.0-internal), Compze.Threading 0.15.0-alpha (was 0.14.1-alpha). Upgrading to this version upgrades each package listed here too, so their changelogs apply to this upgrade as well.\n- **Requires exact versions of the Compze packages whose internals it uses:** Compze.DependencyInjection 0.12.0-alpha (was 0.11.1-alpha), Compze.Tessaging.Abstractions 0.10.0-alpha (was 0.9.0-alpha). Upgrading to this version upgrades each package listed here to exactly that version, so their changelogs apply to this upgrade as well.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#repository",
+    "branch": "refs/heads/main",
+    "commit": "c150a84554be7ff6e1581a9a6045b740d65a3d00",
+    "type": "git",
+    "url": "https://github.com/mlidbom/Compze.git"
+  },
+  "verbatimVersion": "0.16.0-alpha",
+  "version": "0.16.0-alpha",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.abstractions",
+          "@type": "PackageDependency",
+          "id": "Compze.Abstractions",
+          "range": "[0.5.2-alpha, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.contracts",
+          "@type": "PackageDependency",
+          "id": "Compze.Contracts",
+          "range": "[0.7.2, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.dependencyinjection",
+          "@type": "PackageDependency",
+          "id": "Compze.DependencyInjection",
+          "range": "[0.12.0-alpha, 0.12.0-alpha]"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.internals.logging",
+          "@type": "PackageDependency",
+          "id": "Compze.Internals.Logging",
+          "range": "[0.9.0-alpha, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.internals.systemce",
+          "@type": "PackageDependency",
+          "id": "Compze.Internals.SystemCE",
+          "range": "[0.17.0-internal, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.tessaging.abstractions",
+          "@type": "PackageDependency",
+          "id": "Compze.Tessaging.Abstractions",
+          "range": "[0.10.0-alpha, 0.10.0-alpha]"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.threading",
+          "@type": "PackageDependency",
+          "id": "Compze.Threading",
+          "range": "[0.15.0-alpha, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.typeidentifiers.dependencyinjection",
+          "@type": "PackageDependency",
+          "id": "Compze.TypeIdentifiers.DependencyInjection",
+          "range": "[0.2.0-alpha, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.typeidentifiers",
+          "@type": "PackageDependency",
+          "id": "Compze.TypeIdentifiers",
+          "range": "[0.3.0-alpha, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.underscore",
+          "@type": "PackageDependency",
+          "id": "Compze.Underscore",
+          "range": "[0.6.0-beta, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/compze.unit",
+          "@type": "PackageDependency",
+          "id": "Compze.Unit",
+          "range": "[0.6.0-beta, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#dependencygroup/net11.0/microsoft.extensions.caching.memory",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Extensions.Caching.Memory",
+          "range": "[9.0.9, )"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#Compze.Tessaging.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 4218,
+      "fullName": "Compze.Tessaging.nuspec",
+      "length": 11758,
+      "name": "Compze.Tessaging.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 975,
+      "fullName": "README.md",
+      "length": 2089,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#compze-icon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 35053,
+      "fullName": "compze-icon.png",
+      "length": 37988,
+      "name": "compze-icon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#lib/net11.0/Compze.Tessaging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 156382,
+      "fullName": "lib/net11.0/Compze.Tessaging.dll",
+      "length": 417280,
+      "name": "Compze.Tessaging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#lib/net11.0/Compze.Tessaging.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 101763,
+      "fullName": "lib/net11.0/Compze.Tessaging.xml",
+      "length": 562150,
+      "name": "Compze.Tessaging.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.11.29.03.41.44/compze.tessaging.0.16.0-alpha.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12987,
+      "fullName": ".signature.p7s",
+      "length": 12987,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "compze",
+    "messaging",
+    "event-sourcing",
+    "cqrs"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

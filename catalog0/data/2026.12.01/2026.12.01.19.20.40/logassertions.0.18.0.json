@@ -1,0 +1,201 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "John Verheij",
+  "catalog:commitId": "08d5e624-24c5-418f-aa8e-4671b89276ee",
+  "catalog:commitTimeStamp": "2026-12-01T19:20:40.3145883Z",
+  "copyright": "Copyright (c) 2026 John Verheij",
+  "created": "2026-12-01T19:16:34.243Z",
+  "description": "Framework-agnostic core for fluent log assertions over Microsoft.Extensions.Logging.Testing.FakeLogCollector. Provides ILogRecordFilter + LogFilter composable filter primitives, the failure-message rendering, the FakeLogCollector inspection extensions (Filter, CountMatching, DumpTo), event-driven waits for background logs (WaitForLogAsync, WaitForLogsAsync on FakeLogCollector.GetLogsAsync), the LogCollectorBuilder factories (Create returns a LogCapture, CreateDiscarding), deterministic renderers for snapshot baselines (LogSnapshotRenderer for captured records, LogContractRenderer for log definitions), and a source generator that writes a LogDefinition for each [LoggerMessage] method of an opted-in assembly ([assembly: GenerateLogDefinitions(typeof(T))]). Test-framework-specific entry points live in adapter packages (LogAssertions.TUnit); adapters for other test frameworks are not planned, as the family targets TUnit.",
+  "id": "LogAssertions",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-01T19:20:12.88Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "WHVrNKX1S6exZPOhV5jSTXpcVglNgGMOlWfdN1adruJ4vuTrwVw52nHS2isGA3NdHTb0VEjLDLOsA8GqTjY80A==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 212474,
+  "projectUrl": "https://logassertions.dev/",
+  "published": "2026-12-01T19:16:34.243Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "View the rendered release notes: https://github.com/JohnVerheij/LogAssertions.TUnit/releases/tag/v0.18.0\n\n### BREAKING\n\n- **`WithProperty` on a chain that matches definitions** (`Matching(definition)`, `MatchingAny(...)` or `MatchingCall(...)`, on `HasLogged`, `HasNotLogged`, `WillLog`, and each step of `HasLoggedSequence`) fails when the collector holds records of those definitions and none of them carries the property's key, whatever the order of the chain: `WithProperty key \"Typo\" is carried by none of the 3 record(s) of the matched definition Shipped#1 \"Order {OrderId} shipped\" (their keys: OrderId, env)`. Such a check failed every record, or passed without testing anything (under `HasNotLogged()`, under a count that admits zero, or with an expected `null`); such an assertion used to pass. The check rests on the records: with no record of the definitions there is none (for `MatchingAny`, also one nested in another, every listed definition needs a record; a `MatchingAny` that also lists a filter other than `Matching` or `MatchingCall`, such as `Containing(...)`, is not checked, as a record it admits need not be of a listed definition; nor is a `WithProperty` inside `Not(...)` or `MatchingAny(...)`), and a key the records carry (an enricher's, `{OriginalFormat}`) is no typo. It is not made for a definition generated from, or captured from, a method that the logging generator of Microsoft.Extensions.Telemetry compiled, whose records can carry different keys; that includes a test project's own `[LoggerMessage]` methods. `WillLog` checks when its wait ends, on the records held then: an earlier record without a conditional enricher's key does not end a wait that a later record passes, a typo costs the timeout, as before, and the failure names it, and a check that accepts a missing value (an expected `null`) ends the wait at the first record and fails there, as on `HasLogged`. Migration: use a key the failure lists. When an enricher adds a key to some records only, leave that definition out of the check: `LogDefinition.Create(d.Id, d.Level, d.Template, d.PlaceholderNames, recordsShareKeys: false)`.\n- **`WithProperty<T>(key, value)`** compares as logged: a record matches when its stored text is the text the record stores for `value` (invariant culture, no format), or when the stored text parses back to a value equal to `value` (as before) or to `value` read back from that text. A record keeps a `DateTimeOffset` or `DateTime` without its fraction of a second (a `DateTime` also without its kind) and a `TimeOnly` without seconds, so a value with milliseconds, such as one from `TimeProvider.GetUtcNow()`, now matches the record logged in the same second, also in another offset; it never matched before. A `DateTime` compares its clock reading. More records can match, so a `HasNotLogged()` chain, or a count that admits zero, with such a value can start failing. `TimeSpan`, `double`, `float`, `Half`, `decimal`, `DateOnly` and the integer types are stored exactly and match as before. Migration: compare at the precision the record keeps; to pin the full value, log it as a text that keeps it, such as `at.ToString(\"O\", CultureInfo.InvariantCulture)`, and compare that text with `WithProperty(key, string)`. A format in the template, such as `{At:O}`, formats the message, not the stored value.\n\n### Added\n\n- **`All`** on every generated `<Type>LogDefinitions` class: an `IReadOnlyList<LogDefinition>` of every definition of the class, in field order (by method name), so `LogContractRenderer.Render(OrderServiceLogDefinitions.All)` is the contract baseline of the whole type, and a `[LoggerMessage]` method added later joins it without a test change. A method left out by `LOGA002` or `LOGA004` is not in it.\n- **Generator info `LOGA005`**, reported at the `GenerateLogDefinitions` attribute for a class the generator writes: a `[LoggerMessage]` method is named `All`, so its definition keeps that name and its class gets no `All` list. An info, not a warning, so a build with warnings as errors does not break.\n- **`ContainingAnywhere(string substring, StringComparison comparison)`** on every filter chain (`HasLogged`, `HasNotLogged`, `HasLoggedSequence` steps, `WillLog`), and **`LogFilter.ContainingAnywhere`**: records that carry the substring anywhere: the formatted message, a structured property value (the template excluded), a scope, or the message of the record's exception or of an exception it wraps (`InnerException`, and each inner exception of an `AggregateException`). A scope and each value in it are read the same way: a key/value shape (key/value pairs, or a non-generic `IDictionary`, such as a `Dictionary<string, string[]>`) by its values, the key `{OriginalFormat}` (a message template) left out, a tuple by its items, a materialized collection by its items, three levels deep and a self-containing collection once per path, and each also by its own invariant-culture `ToString()` unless that is only its type name. Only materialized collections are enumerated (a non-generic `ICollection`, an `IReadOnlyCollection<object?>`, a tuple, a key/value collection), and a scope that is an `IEnumerable<KeyValuePair<string, object?>>`, the contract of a logging scope, also when it is not materialized, one pair at a time up to the first hit (each read enumerates it again, so a sequence that can be read only once is used up by the first read), and up to 1,000,000 pairs: when the substring is found nowhere in the record and such a scope goes on past them, the filter throws `InvalidOperationException` instead of reading on, as the rest could hold the substring; any other enumerable (a lazy query, a generator, or a one-shot or consuming sequence that is not such a scope) is read by its own text, and so is a value-typed set such as `HashSet<int>` (neither interface), and a collection that throws `InvalidOperationException` while it is read (changed by another thread, or a default `ImmutableArray<T>`) by its text too. A scope is read when the assertion runs, as the collector holds it by reference. Keys, the category, and the event name are not searched. `Containing` searches the formatted message only, so `HasNotLogged().ContainingAnywhere(secret, StringComparison.Ordinal)` checks that a secret logged as a property, in a scope, or in an inner exception is in no text of the record the search reads; the elements of any other lazy query, generator or one-shot sequence are not read (only its own text is), so a pass does not cover a secret only there. A failure writes, under each listed record that holds the substring, where it was found (the first 20 places): `found \"hunter2\" in: exception FormatException (inner, depth 1)`.\n- **`FakeLogRecordScopeExtensions.GetScopeValue<T>(this FakeLogRecord record, string key)`**: the value under a key in the record's scopes, from the innermost scope that carries it, as the object the scope holds, typically on the record `GetMatch()` returns. It hands a value to an assertion on the value itself: a JSON payload logged in a scope, compared as JSON by JsonAssertions.TUnit, whatever the writer's escaping and property order, with a failure that names the first path that differs. A key no scope carries throws `KeyNotFoundException` naming the keys the scopes carry, a value of another type `InvalidCastException`; a scope that is not materialized is read up to 1,000,000 pairs.\n- **`LogDefinition.Create(EventId, LogLevel?, string?, IEnumerable<string>, bool recordsShareKeys)`**: creates a definition whose records can carry different keys (`false`), so that the property-key check is not made for it; in a `MatchingAny` group it leaves the whole group unchecked, as its records may carry the key. The generated definitions of a product compiled by the logging generator of Microsoft.Extensions.Telemetry use it.\n\n### Changed\n\n- **`WaitForLogAsync` and `WaitForLogsAsync`**: the `OperationCanceledException` of a wait that the token ends lists the collected records after its first line, the last 50 after a line that counts the earlier ones, as an assertion failure does.\n- **Failure messages and dumps** (`DumpTo`, `DumpToTestOutput`, `DumpToTestOutputOnFailure`, the captured records of a failure) write each scope as `ContainingAnywhere` reads it: a materialized collection as `[a, b]` instead of its type name, with at most 20 elements and then `... (N more)` (`... (more)` for a scope of pairs that is not a materialized collection, which is read no further, also when none of its pairs came yet), the pairs of a non-generic `IDictionary` or of a `KeyValuePair<string, object?>` or `KeyValuePair<string, string?>` collection as `Key=value` (an empty one as `{}`), a nested key/value value as `{Key=value}`, a tuple as `(a, b)`, a cycle or a fourth level as `...`, and a value that is `IFormattable` with the invariant culture, so they read the same on every machine. A scope that is an `IEnumerable<KeyValuePair<string, object?>>` is written as its pairs, as before; any other enumerable that is not a materialized collection (a lazy query, a generator, a one-shot or consuming sequence) is written by its own text and never enumerated, as in 0.17.0, so a failure never runs, drains or re-evaluates it. The output of `LogSnapshotRenderer` and `LogContractRenderer` is unchanged.\n- **Capture-floor failures** name every call that sets the floor: `Lower the capture floor (the minimum level passed to LogCollectorBuilder.Create, CreateTeed, AddFakeLogging or AddTeedFakeLogging)`, also in `HasLoggedOnly`.\n- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.87.0 to 1.90.0, the TUnit version the assertion family builds on. On `net10.0`, TUnit 1.90.0 keeps its OpenTelemetry and ASP.NET Core packages on OpenTelemetry 1.20.x, so a project with one version for all its TUnit packages still gets no .NET 11 packages there.\n- **`Microsoft.Extensions.Diagnostics.Testing`** minimum versions raised to 10.11.1 for `net10.0` and 11.0.1 for `net11.0`.\n- **`AddFakeLogging` and `AddTeedFakeLogging` documentation**: a `SetMinimumLevel` on the builder before them is overridden (they set the minimum level to their own argument); one after them changes what the builder passes on while the capture floor stays at their argument, which the floor guard then misreads. In their XML remarks and the README.\n- **README:** a \"Compared with TUnit.Mocks.Logging\" table, a cookbook entry for a secret that must never be logged, and the `All` list in \"Pin the log contract\".\n\n### Fixed\n\n- **Failure messages and dumps** wrote a long text whole, so a 5 MB string in a scope gave a 5 MB failure message. Each text (a message, a property value, a scope value or text, an exception message) is now written up to 2,000 characters, then `... (N more characters)`. The search reads every character; `LogSnapshotRenderer`, `LogContractRenderer` and the full exception text of a `Verbose` dump are unchanged.\n- **Failure messages and dumps** threw `NullReferenceException` for a pair with a `null` key in a scope or in the record's state; the key now reads `null`.\n- **`WithScopeProperty` and `LogSnapshotRenderer.Render`** read a scope of pairs that is not materialized to its end, so an endless one hung the filter and grew the snapshot until memory ran out. Both now read such a scope up to 1,000,000 pairs and throw `InvalidOperationException` when it goes on, the filter only when no scope of the record matches; `WithScopeProperty` also reads each scope once, where a scope without a match was read twice.\n- **A `HasLogged` count failure** (`Once()`, `Exactly(n)`, `Never()` and the other counts) showed only the last 50 captured records, so a matching record older than those was invisible. When a matching record is older, the failure lists the matching records themselves, as a `HasNotLogged` failure does: `Matching records (N of M captured):`.\n- **`WithProperty(key, (string?)null)`** read `key = \"\"` in a failure and `.WithProperty(\"key\", \"\")` in its expression text, as if it expected an empty text; both now read `null`.\n- **Capture-floor failures** read \"but ... but\" after TUnit's own \"but\": `... but this assertion only matches records at level Debug or below, but the collector's capture floor is Information`. The second is now \"while\".\n- **Expression text of `Matching(definition)` and `MatchingCall(...)`** escaped the definition's own quotes (`.Matching(Shipped#1 \\\"Order {OrderId}\\\")`); it now writes them as they are, line breaks still escaped.\n- **Expression text of `ThenAnyOrder(...)`** wrote the sub-steps' filters into the outer chain (`.Matching(A).WithProperty(...).Matching(B).ThenAnyOrder(2 sub-steps)`); it now writes each sub-step as its lambda: `.ThenAnyOrder(s => s.Matching(A).WithProperty(...), s => s.Matching(B))`.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#repository",
+    "commit": "ebdf4f6bf9a7058299b70f7918a22911795032b5",
+    "type": "git",
+    "url": "https://github.com/JohnVerheij/LogAssertions.TUnit"
+  },
+  "verbatimVersion": "0.18.0",
+  "version": "0.18.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#dependencygroup/net10.0/microsoft.extensions.diagnostics.testing",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Extensions.Diagnostics.Testing",
+          "range": "[10.11.1, )"
+        }
+      ],
+      "targetFramework": "net10.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#dependencygroup/net11.0/microsoft.extensions.diagnostics.testing",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Extensions.Diagnostics.Testing",
+          "range": "[11.0.1, )"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#LogAssertions.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 5767,
+      "fullName": "LogAssertions.nuspec",
+      "length": 14979,
+      "name": "LogAssertions.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 4081,
+      "fullName": "README.md",
+      "length": 10091,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#lib/net11.0/LogAssertions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 32667,
+      "fullName": "lib/net11.0/LogAssertions.xml",
+      "length": 191263,
+      "name": "LogAssertions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#lib/net11.0/LogAssertions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 38034,
+      "fullName": "lib/net11.0/LogAssertions.dll",
+      "length": 85504,
+      "name": "LogAssertions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#lib/net10.0/LogAssertions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 32667,
+      "fullName": "lib/net10.0/LogAssertions.xml",
+      "length": 191263,
+      "name": "LogAssertions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#lib/net10.0/LogAssertions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 38043,
+      "fullName": "lib/net10.0/LogAssertions.dll",
+      "length": 85504,
+      "name": "LogAssertions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#_manifest/spdx_3.0/manifest.spdx.json.sha256",
+      "@type": "PackageEntry",
+      "compressedLength": 52,
+      "fullName": "_manifest/spdx_3.0/manifest.spdx.json.sha256",
+      "length": 64,
+      "name": "manifest.spdx.json.sha256"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#_manifest/spdx_3.0/manifest.spdx.json",
+      "@type": "PackageEntry",
+      "compressedLength": 14975,
+      "fullName": "_manifest/spdx_3.0/manifest.spdx.json",
+      "length": 119425,
+      "name": "manifest.spdx.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#analyzers/dotnet/cs/LogAssertions.Generator.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 30117,
+      "fullName": "analyzers/dotnet/cs/LogAssertions.Generator.dll",
+      "length": 53760,
+      "name": "LogAssertions.Generator.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.01.19.20.40/logassertions.0.18.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12985,
+      "fullName": ".signature.p7s",
+      "length": 12985,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "assertions",
+    "testing",
+    "logging",
+    "fakelogcollector",
+    "microsoft-extensions-logging",
+    "dotnet",
+    "aot"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

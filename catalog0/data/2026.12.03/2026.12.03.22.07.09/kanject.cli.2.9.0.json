@@ -1,0 +1,1497 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Kanject Business Solutions",
+  "catalog:commitId": "f19b9972-57ff-46db-8cd6-e33e4f2f0332",
+  "catalog:commitTimeStamp": "2026-12-03T22:07:09.7166859Z",
+  "copyright": "© 2025 Kanject Business Solutions",
+  "created": "2026-12-03T22:00:31.433Z",
+  "description": "A single .NET global tool that drives C# services on AWS — bootstrap, deploy, and rollback for Lambda, ECS Fargate, static-site, and coupled full-stack targets, all from one committed manifest.",
+  "id": "Kanject.Cli",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-03T22:06:42.963Z",
+  "licenseFile": "LICENSE.md",
+  "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+  "listed": true,
+  "packageHash": "eAVqwrf8BjXBQQuNpxcqpwFwOGZFIJq4dqPAjdZholUr85WhZvjU4x3iljBzHFJXLQS2fAzvl1rA0984mb1XVg==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 21190696,
+  "projectUrl": "https://www.kanject.com/cli",
+  "published": "2026-12-03T22:00:31.433Z",
+  "readmeFile": "README.nuget.md",
+  "releaseNotes": "- `rollback --to`, `deployments show` and `deployments mark` take a deployment id.\n  A deployment id (the `deploymentId` that `deployments show` prints) names exactly one ledger entry, where a version number can belong to several: a rollback records its target's number again, and a function's versions restart at 1 when CloudFormation replaces it. `kanject aws rollback --to 01JF3M…` rolls back to that entry, and `deployments show 01JF3M…` and `deployments mark 01JF3M…` read and re-mark it. A provider plugin receives the chosen entry's id in the new optional `RollbackRequest.TargetDeploymentId`, next to the revision it already received.\n\n- Rollback and the deployment listings see a stage's newest deployments, however many it has had.\n  The ledger read one page of keys from S3 and stopped. S3 lists keys in ascending order and a ledger key starts with the time it was written, so that page held the stage's oldest records: twice the number asked for, and nothing after them. Once a stage passed that many deployments, the newer ones were never listed.\n  - `kanject aws rollback` and `kanject aws deployments list` read 20 keys for their default `--limit 10`, so a stage's 21st deployment and every one after it were missing from the picker and the list, and `rollback --to previous` chose among the first 20.\n  - The rollback target lookups for Lambda, ECS and static sites stopped at 100 deployments, `deployments show`, `deployments mark` and the automatic rollback after a failed canary or blue/green deployment at 200, and `deployments gc` at 400. The pair history a coupled rollback reads stopped at 100 pairs. The rollout history had the same fault, though no command lists it yet.\n  - Entries from older CLIs under `_ledger/versions/` were cut the same way, and their keys are version numbers that S3 lists as text (1, 10, 100, 101, …). They are now read in full, newest version first, and fill a listing only after the stage's newer entries. Before, an entry that `deployments gc` or `deployments mark` had just re-stamped counted as the newest and could push real deployments out of a short listing.\n  - A long history does not slow the listing down. A stage with up to 1000 records is still one S3 request. Past that, the CLI asks S3 to start at the keys of the last 30 days and widens the window fourfold until it holds enough, instead of walking every page from the first.\n\n  Read from the code and reproduced against LocalStack's S3, not against AWS.\n\n- Rollback and retention no longer read a deployment's revision as its position in history.\n  A ledger row's revision is not a counter. For a Lambda deploy it is the version number of the row's first function, and that numbering starts again at 1 when CloudFormation replaces the function (`kanject aws deploy --replace-function`). A rollback records its target's revision a second time, and ECS and static-site revisions are not numbers at all. Rows are now ordered by when they were deployed and found by their deployment id.\n  - `kanject aws rollback --to previous` and `--to previous-stable` pick from the rows deployed before the one in production. After versions 44 and 45, a replaced function and versions 1 and 2, `previous` from 2 used to resolve to 45; it now resolves to 1. A candidate that never became production is no longer offered as `previous`, and the picker lists rows newest first.\n  - A version number that several rows share resolves to the most recently deployed of them, in `rollback --to <version>`, `deployments show` and `deployments mark`. The rollback then acts on the row that was chosen, not on whichever row with that number S3 listed first.\n  - `deployments list` and the rollback picker no longer move a row to the top when `deployments mark` or `deployments gc` re-stamps it. ECS and static-site rollbacks relied on that order, so `previous` could resolve to a row that had only been re-marked.\n  - `kanject aws deployments gc` no longer keeps a row because some other function is live at, or retained at, the same version number, so rows it should prune are pruned. That includes a row from before the ledger recorded functions: only the function named after the service, at that number, protects it. It marks each swept row `pruned` by its deployment id; it could mark a retained row that shared the number.\n  - An automatic rollback after a failed canary or ECS blue/green deployment records the row that was in production before the deploy, and marks the candidate's own row `broken`.\n\n- A multi-entry deploy that would replace a deployed function now stops (`KANCLI1083`).\n  CloudFormation deletes a function whose logical ID changes and creates another. The old function's versions and `live` alias go with it, and a trigger wired outside the stack is left naming a function that no longer exists. Renaming an entry does this. So does growing a service from one entry to two, growing an entry from one function to two, and folding entries together without pins. These deploys used to go through with no warning. They now stop before anything is built, and are checked again on the merged template before the change set.\n  - The message lists the functions that would go and the ones that would be made. When only one pairing is possible, the hint writes out the `functions` pin that keeps the old function. Otherwise it lists the old IDs and the functions that can be pinned.\n  - `--replace-function` accepts the replacement, as it does a package-type switch (`KANCLI782`). Passed where nothing is replaced, it warns once.\n  - A deploy that only adds functions, or only removes them, needs no flag.\n  - `kanject aws rollback` to a deployment made before a replacement or a removal says the function was replaced or removed (`KANCLI207`). It used to say a version was pruned.\n\n- A multi-entry merge rewrites every reference to a renamed function's SAM-generated resources.\n  The merge decided whether a name such as `SupportRole` or `SupportEventsPermission` belonged to a renamed function by checking the IDs every entry declared. When another entry happened to declare a function by that name, the reference was left unrewritten and named a resource the merged template no longer had. An entry's references are now matched against its own resources and the resources the entries share, not against other entries' functions.\n\n- `kanject aws change-feeds plan` reads the template a deploy would use.\n  It preferred `template.<stage>.json` whenever one existed, so after a change to an entry's functions it planned against the stage template the last deploy generated. It now reads `template.json` unless the stage template is kept as written, as the deploy does.\n\n- An entry in a multi-entry Lambda service can declare several functions (proposal 0070).\n  The merge took one `AWS::Serverless::Function` per entry and stopped on a second (`KANCLI108`), so a service gave each trigger a project, a host and a Native AOT build of its own. Each function of an entry is still its own Lambda function, with its own trigger, policy, `live` alias and ledger row, and the entry is built and uploaded once. `KANCLI108` is retired.\n  - A single-function entry still merges as `{EntryId}Function`, so no deployed stack changes on upgrade. Each function of an entry with several merges as `{EntryId}{OriginalId}`.\n  - `entryProjects[].functions.<name>.aws.logicalId` pins a function's logical ID, the same in manifest schema 2 and 3. Pinning each function to the ID it had as its own entry folds entries together as an in-place update: no function, event-source mapping or subscription is replaced. A pin that can't apply fails `KANCLI1084`, and one that names a function the template doesn't declare fails `KANCLI1081`. A repo with a checked-in `manifest.schema.json` runs `kanject init --refresh-schema`.\n  - Two functions that would share a logical ID or a SAM-generated child ID fail `KANCLI1080`. So does a function ID that is also a parameter, a shared resource or an implicit API.\n  - A managed `http` entry in a multi-entry service keeps one function (`KANCLI1082`).\n  - Stage `env` or `entryEnv` that sets `ANNOTATIONS_HANDLER` on an entry with several functions is refused before the build, on both deploy paths (`KANCLI1085`): it would point every function of the entry at one handler.\n  - A multi-entry deploy publishes a version of every function before it moves any `live` alias, and moves the first entry's primary last. When the alias moves fail partway, or the deploy is cancelled partway, on either deploy path, the deploy records a `partial` ledger row without changing the active deployment and fails `KANCLI1086`, which names the functions that moved and both ways out. It used to record nothing. When the row can't be written either (the same expired credentials often stop both), the deploy still fails `KANCLI1086` and says so.\n  - The change-feed drift check judges only the function a feed's claim names, so a sibling function that reads the same table stream no longer draws `KANCLI739`. When the deploy can't tell which function that is, it checks every function of the entry and says why.\n  - `kanject doctor` and `deploy --dry-run` run the same pin, collision and stage checks offline, including on an entry whose sibling's template is missing or doesn't parse.\n\n- `kanject aws rollback` finishes a stage whose functions are on different versions.\n  A Lambda rollback reports \"no change\" only when the `live` alias of every function the target entry records is already on that entry's version. It used to compare the first function alone.\n  - After a rollback that failed partway (`KANCLI208`), the message said to run the same command again. That second run answered \"no change\", because the first function had already moved, and the other functions stayed where they were. It now moves them and records the rollback.\n  - The `KANCLI208` message now gives the command to finish with, naming the target by its deployment id: `kanject aws rollback --env <stage> --to <deployment id>`. \"The same command\" was not safe advice for `--to previous` or `--to previous-stable`: they work from the first function's live version, which the unfinished rollback has moved, so a second run resolved to the deployment being left and moved the first function back. Until the rollback is finished, `--to previous`, `--to previous-stable` and the picker stop with `KANCLI208` and change nothing.\n  - When a deploy stopped while moving aliases, or an alias was moved outside kanject, `rollback --to` with the active entry's deployment id or version moves every function back to what that entry records.\n  - Providers answer through the new `ICloudPlatform.IsRollbackTargetLiveAsync`. It has a default implementation, so a provider plugin built against the earlier contract still loads and keeps comparing the single current revision, as ECS Fargate, static-site and coupled stages do.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#repository",
+    "type": "git"
+  },
+  "requireLicenseAcceptance": true,
+  "verbatimVersion": "2.9.0",
+  "version": "2.9.0",
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#Kanject.Cli.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 4638,
+      "fullName": "Kanject.Cli.nuspec",
+      "length": 11943,
+      "name": "Kanject.Cli.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#README.nuget.md",
+      "@type": "PackageEntry",
+      "compressedLength": 1544,
+      "fullName": "README.nuget.md",
+      "length": 3320,
+      "name": "README.nuget.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#LICENSE.md",
+      "@type": "PackageEntry",
+      "compressedLength": 4527,
+      "fullName": "LICENSE.md",
+      "length": 11289,
+      "name": "LICENSE.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/DotnetToolSettings.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 143,
+      "fullName": "tools/net10.0/any/DotnetToolSettings.xml",
+      "length": 189,
+      "name": "DotnetToolSettings.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 911520,
+      "fullName": "tools/net10.0/any/Kanject.Cli.Abstractions.dll",
+      "length": 2909184,
+      "name": "Kanject.Cli.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 28884,
+      "fullName": "tools/net10.0/any/Kanject.Cli.Core.dll",
+      "length": 66560,
+      "name": "Kanject.Cli.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.GitHub.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18542,
+      "fullName": "tools/net10.0/any/Kanject.Cli.GitHub.dll",
+      "length": 44032,
+      "name": "Kanject.Cli.GitHub.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.IdeBootstrap.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 17650,
+      "fullName": "tools/net10.0/any/Kanject.Cli.IdeBootstrap.dll",
+      "length": 41472,
+      "name": "Kanject.Cli.IdeBootstrap.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.MsBuild.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 33622,
+      "fullName": "tools/net10.0/any/Kanject.Cli.MsBuild.dll",
+      "length": 87040,
+      "name": "Kanject.Cli.MsBuild.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 28610,
+      "fullName": "tools/net10.0/any/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "length": 73216,
+      "name": "Kanject.Cli.Packaging.DotnetPackaging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 3040,
+      "fullName": "tools/net10.0/any/Kanject.Cli.deps.json",
+      "length": 18091,
+      "name": "Kanject.Cli.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 701666,
+      "fullName": "tools/net10.0/any/Kanject.Cli.dll",
+      "length": 2115072,
+      "name": "Kanject.Cli.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Cli.runtimeconfig.json",
+      "@type": "PackageEntry",
+      "compressedLength": 248,
+      "fullName": "tools/net10.0/any/Kanject.Cli.runtimeconfig.json",
+      "length": 474,
+      "name": "Kanject.Cli.runtimeconfig.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.Annotations.Attributes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 3996,
+      "fullName": "tools/net10.0/any/Kanject.Core.Annotations.Attributes.dll",
+      "length": 10752,
+      "name": "Kanject.Core.Annotations.Attributes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.Annotations.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 86842,
+      "fullName": "tools/net10.0/any/Kanject.Core.Annotations.dll",
+      "length": 266752,
+      "name": "Kanject.Core.Annotations.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.Features.Annotations.Attributes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2626,
+      "fullName": "tools/net10.0/any/Kanject.Core.Features.Annotations.Attributes.dll",
+      "length": 7168,
+      "name": "Kanject.Core.Features.Annotations.Attributes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.Features.Entitlements.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 43316,
+      "fullName": "tools/net10.0/any/Kanject.Core.Features.Entitlements.dll",
+      "length": 99328,
+      "name": "Kanject.Core.Features.Entitlements.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.Features.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 3907,
+      "fullName": "tools/net10.0/any/Kanject.Core.Features.dll",
+      "length": 9216,
+      "name": "Kanject.Core.Features.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.Packages.Annotations.Attributes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2645,
+      "fullName": "tools/net10.0/any/Kanject.Core.Packages.Annotations.Attributes.dll",
+      "length": 7168,
+      "name": "Kanject.Core.Packages.Annotations.Attributes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.Packages.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 11700,
+      "fullName": "tools/net10.0/any/Kanject.Core.Packages.dll",
+      "length": 27648,
+      "name": "Kanject.Core.Packages.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Kanject.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 80401,
+      "fullName": "tools/net10.0/any/Kanject.Core.dll",
+      "length": 194560,
+      "name": "Kanject.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Newtonsoft.Json.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 274538,
+      "fullName": "tools/net10.0/any/Newtonsoft.Json.dll",
+      "length": 712464,
+      "name": "Newtonsoft.Json.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/NuGet.Common.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 53249,
+      "fullName": "tools/net10.0/any/NuGet.Common.dll",
+      "length": 107832,
+      "name": "NuGet.Common.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/NuGet.Configuration.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 73719,
+      "fullName": "tools/net10.0/any/NuGet.Configuration.dll",
+      "length": 171832,
+      "name": "NuGet.Configuration.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/NuGet.Frameworks.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 55078,
+      "fullName": "tools/net10.0/any/NuGet.Frameworks.dll",
+      "length": 123192,
+      "name": "NuGet.Frameworks.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/NuGet.Packaging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 279354,
+      "fullName": "tools/net10.0/any/NuGet.Packaging.dll",
+      "length": 735032,
+      "name": "NuGet.Packaging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/NuGet.Protocol.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 398586,
+      "fullName": "tools/net10.0/any/NuGet.Protocol.dll",
+      "length": 1148216,
+      "name": "NuGet.Protocol.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/NuGet.Versioning.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 32032,
+      "fullName": "tools/net10.0/any/NuGet.Versioning.dll",
+      "length": 62264,
+      "name": "NuGet.Versioning.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Spectre.Console.Ansi.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 109913,
+      "fullName": "tools/net10.0/any/Spectre.Console.Ansi.dll",
+      "length": 242176,
+      "name": "Spectre.Console.Ansi.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Spectre.Console.Cli.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 224637,
+      "fullName": "tools/net10.0/any/Spectre.Console.Cli.dll",
+      "length": 432128,
+      "name": "Spectre.Console.Cli.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/Spectre.Console.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 404694,
+      "fullName": "tools/net10.0/any/Spectre.Console.dll",
+      "length": 847872,
+      "name": "Spectre.Console.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/System.Security.Cryptography.ProtectedData.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20129,
+      "fullName": "tools/net10.0/any/System.Security.Cryptography.ProtectedData.dll",
+      "length": 36616,
+      "name": "System.Security.Cryptography.ProtectedData.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/de/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2293,
+      "fullName": "tools/net10.0/any/de/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/es/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2283,
+      "fullName": "tools/net10.0/any/es/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/fr/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2270,
+      "fullName": "tools/net10.0/any/fr/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/it/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2286,
+      "fullName": "tools/net10.0/any/it/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/ja/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2318,
+      "fullName": "tools/net10.0/any/ja/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/ko/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2292,
+      "fullName": "tools/net10.0/any/ko/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CertificateManager.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 93366,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CertificateManager.dll",
+      "length": 286888,
+      "name": "AWSSDK.CertificateManager.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CloudFormation.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 203694,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CloudFormation.dll",
+      "length": 666792,
+      "name": "AWSSDK.CloudFormation.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CloudFront.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 278151,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CloudFront.dll",
+      "length": 1017512,
+      "name": "AWSSDK.CloudFront.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CloudWatch.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 122134,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CloudWatch.dll",
+      "length": 385192,
+      "name": "AWSSDK.CloudWatch.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CodeArtifact.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 89961,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CodeArtifact.dll",
+      "length": 280744,
+      "name": "AWSSDK.CodeArtifact.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CodeBuild.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 145202,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CodeBuild.dll",
+      "length": 451752,
+      "name": "AWSSDK.CodeBuild.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CodeCommit.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 161717,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CodeCommit.dll",
+      "length": 617640,
+      "name": "AWSSDK.CodeCommit.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CodeConnections.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 55904,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CodeConnections.dll",
+      "length": 160936,
+      "name": "AWSSDK.CodeConnections.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.CodePipeline.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 129110,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.CodePipeline.dll",
+      "length": 394408,
+      "name": "AWSSDK.CodePipeline.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 416355,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.Core.dll",
+      "length": 1107624,
+      "name": "AWSSDK.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.DynamoDBv2.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 375496,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.DynamoDBv2.dll",
+      "length": 1203368,
+      "name": "AWSSDK.DynamoDBv2.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.EC2.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 1497136,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.EC2.dll",
+      "length": 5659816,
+      "name": "AWSSDK.EC2.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.ECR.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 121668,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.ECR.dll",
+      "length": 397480,
+      "name": "AWSSDK.ECR.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.ECS.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 267641,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.ECS.dll",
+      "length": 906408,
+      "name": "AWSSDK.ECS.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.Extensions.CborProtocol.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 22806,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.Extensions.CborProtocol.dll",
+      "length": 43176,
+      "name": "AWSSDK.Extensions.CborProtocol.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.Extensions.Numerics.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 23723,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.Extensions.Numerics.dll",
+      "length": 46248,
+      "name": "AWSSDK.Extensions.Numerics.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.KeyManagementService.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 100924,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.KeyManagementService.dll",
+      "length": 329896,
+      "name": "AWSSDK.KeyManagementService.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.Lambda.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 217569,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.Lambda.dll",
+      "length": 736424,
+      "name": "AWSSDK.Lambda.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.Route53.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 145591,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.Route53.dll",
+      "length": 471720,
+      "name": "AWSSDK.Route53.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.S3.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 379056,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.S3.dll",
+      "length": 1195176,
+      "name": "AWSSDK.S3.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.SSO.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 27604,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.SSO.dll",
+      "length": 60072,
+      "name": "AWSSDK.SSO.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.SSOOIDC.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 35631,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.SSOOIDC.dll",
+      "length": 84648,
+      "name": "AWSSDK.SSOOIDC.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.SecretsManager.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 58761,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.SecretsManager.dll",
+      "length": 169128,
+      "name": "AWSSDK.SecretsManager.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.SecurityToken.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 51623,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.SecurityToken.dll",
+      "length": 130728,
+      "name": "AWSSDK.SecurityToken.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.SimpleNotificationService.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 77392,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.SimpleNotificationService.dll",
+      "length": 229544,
+      "name": "AWSSDK.SimpleNotificationService.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/AWSSDK.SimpleSystemsManagement.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 368964,
+      "fullName": "tools/net10.0/any/providers/aws/AWSSDK.SimpleSystemsManagement.dll",
+      "length": 1378472,
+      "name": "AWSSDK.SimpleSystemsManagement.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/Kanject.Cli.Aws.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 5333,
+      "fullName": "tools/net10.0/any/providers/aws/Kanject.Cli.Aws.deps.json",
+      "length": 30469,
+      "name": "Kanject.Cli.Aws.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/Kanject.Cli.Aws.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 927912,
+      "fullName": "tools/net10.0/any/providers/aws/Kanject.Cli.Aws.dll",
+      "length": 2760704,
+      "name": "Kanject.Cli.Aws.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/Spectre.Console.Json.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 24755,
+      "fullName": "tools/net10.0/any/providers/aws/Spectre.Console.Json.dll",
+      "length": 39424,
+      "name": "Spectre.Console.Json.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/System.Formats.Cbor.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 41974,
+      "fullName": "tools/net10.0/any/providers/aws/System.Formats.Cbor.dll",
+      "length": 101200,
+      "name": "System.Formats.Cbor.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/System.IO.Hashing.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 37178,
+      "fullName": "tools/net10.0/any/providers/aws/System.IO.Hashing.dll",
+      "length": 73000,
+      "name": "System.IO.Hashing.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/YamlDotNet.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 121764,
+      "fullName": "tools/net10.0/any/providers/aws/YamlDotNet.dll",
+      "length": 300032,
+      "name": "YamlDotNet.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1723,
+      "fullName": "tools/net10.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.deps.json",
+      "length": 9837,
+      "name": "Kanject.Cli.Packaging.DotnetPackaging.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 28610,
+      "fullName": "tools/net10.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "length": 73216,
+      "name": "Kanject.Cli.Packaging.DotnetPackaging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/github/Kanject.Cli.GitHub.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1714,
+      "fullName": "tools/net10.0/any/providers/github/Kanject.Cli.GitHub.deps.json",
+      "length": 9782,
+      "name": "Kanject.Cli.GitHub.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/github/Kanject.Cli.GitHub.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18542,
+      "fullName": "tools/net10.0/any/providers/github/Kanject.Cli.GitHub.dll",
+      "length": 44032,
+      "name": "Kanject.Cli.GitHub.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/msbuild/Kanject.Cli.MsBuild.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1710,
+      "fullName": "tools/net10.0/any/providers/msbuild/Kanject.Cli.MsBuild.deps.json",
+      "length": 9738,
+      "name": "Kanject.Cli.MsBuild.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/msbuild/Kanject.Cli.MsBuild.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 33622,
+      "fullName": "tools/net10.0/any/providers/msbuild/Kanject.Cli.MsBuild.dll",
+      "length": 87040,
+      "name": "Kanject.Cli.MsBuild.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/pt/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2286,
+      "fullName": "tools/net10.0/any/pt/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/ru/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2359,
+      "fullName": "tools/net10.0/any/ru/Spectre.Console.Cli.resources.dll",
+      "length": 5632,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/sv/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2284,
+      "fullName": "tools/net10.0/any/sv/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/templates/Kanject.Cli.Templates.2.9.0.nupkg",
+      "@type": "PackageEntry",
+      "compressedLength": 136641,
+      "fullName": "tools/net10.0/any/templates/Kanject.Cli.Templates.2.9.0.nupkg",
+      "length": 185888,
+      "name": "Kanject.Cli.Templates.2.9.0.nupkg"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/zh-Hans/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2291,
+      "fullName": "tools/net10.0/any/zh-Hans/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/DotnetToolSettings.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 143,
+      "fullName": "tools/net11.0/any/DotnetToolSettings.xml",
+      "length": 189,
+      "name": "DotnetToolSettings.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 852956,
+      "fullName": "tools/net11.0/any/Kanject.Cli.Abstractions.dll",
+      "length": 2742272,
+      "name": "Kanject.Cli.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 24430,
+      "fullName": "tools/net11.0/any/Kanject.Cli.Core.dll",
+      "length": 55808,
+      "name": "Kanject.Cli.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.GitHub.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15423,
+      "fullName": "tools/net11.0/any/Kanject.Cli.GitHub.dll",
+      "length": 36352,
+      "name": "Kanject.Cli.GitHub.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.IdeBootstrap.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 17650,
+      "fullName": "tools/net11.0/any/Kanject.Cli.IdeBootstrap.dll",
+      "length": 41472,
+      "name": "Kanject.Cli.IdeBootstrap.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.MsBuild.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 25804,
+      "fullName": "tools/net11.0/any/Kanject.Cli.MsBuild.dll",
+      "length": 66560,
+      "name": "Kanject.Cli.MsBuild.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 27456,
+      "fullName": "tools/net11.0/any/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "length": 71168,
+      "name": "Kanject.Cli.Packaging.DotnetPackaging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 3043,
+      "fullName": "tools/net11.0/any/Kanject.Cli.deps.json",
+      "length": 18091,
+      "name": "Kanject.Cli.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 594375,
+      "fullName": "tools/net11.0/any/Kanject.Cli.dll",
+      "length": 1806848,
+      "name": "Kanject.Cli.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Cli.runtimeconfig.json",
+      "@type": "PackageEntry",
+      "compressedLength": 248,
+      "fullName": "tools/net11.0/any/Kanject.Cli.runtimeconfig.json",
+      "length": 474,
+      "name": "Kanject.Cli.runtimeconfig.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.Annotations.Attributes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 3994,
+      "fullName": "tools/net11.0/any/Kanject.Core.Annotations.Attributes.dll",
+      "length": 10752,
+      "name": "Kanject.Core.Annotations.Attributes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.Annotations.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 86842,
+      "fullName": "tools/net11.0/any/Kanject.Core.Annotations.dll",
+      "length": 266752,
+      "name": "Kanject.Core.Annotations.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.Features.Annotations.Attributes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2621,
+      "fullName": "tools/net11.0/any/Kanject.Core.Features.Annotations.Attributes.dll",
+      "length": 7168,
+      "name": "Kanject.Core.Features.Annotations.Attributes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.Features.Entitlements.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 43412,
+      "fullName": "tools/net11.0/any/Kanject.Core.Features.Entitlements.dll",
+      "length": 99328,
+      "name": "Kanject.Core.Features.Entitlements.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.Features.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 3906,
+      "fullName": "tools/net11.0/any/Kanject.Core.Features.dll",
+      "length": 9216,
+      "name": "Kanject.Core.Features.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.Packages.Annotations.Attributes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2638,
+      "fullName": "tools/net11.0/any/Kanject.Core.Packages.Annotations.Attributes.dll",
+      "length": 7168,
+      "name": "Kanject.Core.Packages.Annotations.Attributes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.Packages.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 11701,
+      "fullName": "tools/net11.0/any/Kanject.Core.Packages.dll",
+      "length": 27648,
+      "name": "Kanject.Core.Packages.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Kanject.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 80411,
+      "fullName": "tools/net11.0/any/Kanject.Core.dll",
+      "length": 194560,
+      "name": "Kanject.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Newtonsoft.Json.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 274538,
+      "fullName": "tools/net11.0/any/Newtonsoft.Json.dll",
+      "length": 712464,
+      "name": "Newtonsoft.Json.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/NuGet.Common.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 53249,
+      "fullName": "tools/net11.0/any/NuGet.Common.dll",
+      "length": 107832,
+      "name": "NuGet.Common.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/NuGet.Configuration.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 73719,
+      "fullName": "tools/net11.0/any/NuGet.Configuration.dll",
+      "length": 171832,
+      "name": "NuGet.Configuration.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/NuGet.Frameworks.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 55078,
+      "fullName": "tools/net11.0/any/NuGet.Frameworks.dll",
+      "length": 123192,
+      "name": "NuGet.Frameworks.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/NuGet.Packaging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 279354,
+      "fullName": "tools/net11.0/any/NuGet.Packaging.dll",
+      "length": 735032,
+      "name": "NuGet.Packaging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/NuGet.Protocol.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 398586,
+      "fullName": "tools/net11.0/any/NuGet.Protocol.dll",
+      "length": 1148216,
+      "name": "NuGet.Protocol.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/NuGet.Versioning.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 32032,
+      "fullName": "tools/net11.0/any/NuGet.Versioning.dll",
+      "length": 62264,
+      "name": "NuGet.Versioning.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Spectre.Console.Ansi.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 109913,
+      "fullName": "tools/net11.0/any/Spectre.Console.Ansi.dll",
+      "length": 242176,
+      "name": "Spectre.Console.Ansi.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Spectre.Console.Cli.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 224637,
+      "fullName": "tools/net11.0/any/Spectre.Console.Cli.dll",
+      "length": 432128,
+      "name": "Spectre.Console.Cli.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/Spectre.Console.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 404694,
+      "fullName": "tools/net11.0/any/Spectre.Console.dll",
+      "length": 847872,
+      "name": "Spectre.Console.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/System.Security.Cryptography.ProtectedData.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20129,
+      "fullName": "tools/net11.0/any/System.Security.Cryptography.ProtectedData.dll",
+      "length": 36616,
+      "name": "System.Security.Cryptography.ProtectedData.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/de/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2293,
+      "fullName": "tools/net11.0/any/de/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/es/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2283,
+      "fullName": "tools/net11.0/any/es/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/fr/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2270,
+      "fullName": "tools/net11.0/any/fr/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/it/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2286,
+      "fullName": "tools/net11.0/any/it/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/ja/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2318,
+      "fullName": "tools/net11.0/any/ja/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/ko/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2292,
+      "fullName": "tools/net11.0/any/ko/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CertificateManager.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 93373,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CertificateManager.dll",
+      "length": 286888,
+      "name": "AWSSDK.CertificateManager.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CloudFormation.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 203691,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CloudFormation.dll",
+      "length": 666792,
+      "name": "AWSSDK.CloudFormation.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CloudFront.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 278151,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CloudFront.dll",
+      "length": 1017512,
+      "name": "AWSSDK.CloudFront.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CloudWatch.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 122134,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CloudWatch.dll",
+      "length": 385192,
+      "name": "AWSSDK.CloudWatch.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CodeArtifact.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 89956,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CodeArtifact.dll",
+      "length": 280744,
+      "name": "AWSSDK.CodeArtifact.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CodeBuild.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 145198,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CodeBuild.dll",
+      "length": 451752,
+      "name": "AWSSDK.CodeBuild.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CodeCommit.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 161719,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CodeCommit.dll",
+      "length": 617640,
+      "name": "AWSSDK.CodeCommit.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CodeConnections.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 55907,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CodeConnections.dll",
+      "length": 160936,
+      "name": "AWSSDK.CodeConnections.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.CodePipeline.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 129106,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.CodePipeline.dll",
+      "length": 394408,
+      "name": "AWSSDK.CodePipeline.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 416610,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.Core.dll",
+      "length": 1108648,
+      "name": "AWSSDK.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.DynamoDBv2.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 375544,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.DynamoDBv2.dll",
+      "length": 1203368,
+      "name": "AWSSDK.DynamoDBv2.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.EC2.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 1497132,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.EC2.dll",
+      "length": 5659816,
+      "name": "AWSSDK.EC2.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.ECR.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 121654,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.ECR.dll",
+      "length": 397480,
+      "name": "AWSSDK.ECR.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.ECS.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 267642,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.ECS.dll",
+      "length": 906408,
+      "name": "AWSSDK.ECS.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.Extensions.CborProtocol.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 22800,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.Extensions.CborProtocol.dll",
+      "length": 43176,
+      "name": "AWSSDK.Extensions.CborProtocol.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.Extensions.Numerics.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 23730,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.Extensions.Numerics.dll",
+      "length": 46248,
+      "name": "AWSSDK.Extensions.Numerics.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.KeyManagementService.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 100925,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.KeyManagementService.dll",
+      "length": 329896,
+      "name": "AWSSDK.KeyManagementService.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.Lambda.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 217574,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.Lambda.dll",
+      "length": 736424,
+      "name": "AWSSDK.Lambda.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.Route53.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 145580,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.Route53.dll",
+      "length": 471720,
+      "name": "AWSSDK.Route53.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.S3.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 379054,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.S3.dll",
+      "length": 1195176,
+      "name": "AWSSDK.S3.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.SSO.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 27608,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.SSO.dll",
+      "length": 60072,
+      "name": "AWSSDK.SSO.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.SSOOIDC.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 35630,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.SSOOIDC.dll",
+      "length": 84648,
+      "name": "AWSSDK.SSOOIDC.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.SecretsManager.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 58769,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.SecretsManager.dll",
+      "length": 169128,
+      "name": "AWSSDK.SecretsManager.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.SecurityToken.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 51630,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.SecurityToken.dll",
+      "length": 130728,
+      "name": "AWSSDK.SecurityToken.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.SimpleNotificationService.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 77396,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.SimpleNotificationService.dll",
+      "length": 229544,
+      "name": "AWSSDK.SimpleNotificationService.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/AWSSDK.SimpleSystemsManagement.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 368973,
+      "fullName": "tools/net11.0/any/providers/aws/AWSSDK.SimpleSystemsManagement.dll",
+      "length": 1378472,
+      "name": "AWSSDK.SimpleSystemsManagement.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/Kanject.Cli.Aws.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 5218,
+      "fullName": "tools/net11.0/any/providers/aws/Kanject.Cli.Aws.deps.json",
+      "length": 29833,
+      "name": "Kanject.Cli.Aws.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/Kanject.Cli.Aws.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 738620,
+      "fullName": "tools/net11.0/any/providers/aws/Kanject.Cli.Aws.dll",
+      "length": 2194944,
+      "name": "Kanject.Cli.Aws.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/Spectre.Console.Json.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 24755,
+      "fullName": "tools/net11.0/any/providers/aws/Spectre.Console.Json.dll",
+      "length": 39424,
+      "name": "Spectre.Console.Json.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/System.IO.Hashing.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 37206,
+      "fullName": "tools/net11.0/any/providers/aws/System.IO.Hashing.dll",
+      "length": 73040,
+      "name": "System.IO.Hashing.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/YamlDotNet.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 121764,
+      "fullName": "tools/net11.0/any/providers/aws/YamlDotNet.dll",
+      "length": 300032,
+      "name": "YamlDotNet.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1727,
+      "fullName": "tools/net11.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.deps.json",
+      "length": 9837,
+      "name": "Kanject.Cli.Packaging.DotnetPackaging.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 27456,
+      "fullName": "tools/net11.0/any/providers/dotnet-packaging/Kanject.Cli.Packaging.DotnetPackaging.dll",
+      "length": 71168,
+      "name": "Kanject.Cli.Packaging.DotnetPackaging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/github/Kanject.Cli.GitHub.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1718,
+      "fullName": "tools/net11.0/any/providers/github/Kanject.Cli.GitHub.deps.json",
+      "length": 9782,
+      "name": "Kanject.Cli.GitHub.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/github/Kanject.Cli.GitHub.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15423,
+      "fullName": "tools/net11.0/any/providers/github/Kanject.Cli.GitHub.dll",
+      "length": 36352,
+      "name": "Kanject.Cli.GitHub.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/msbuild/Kanject.Cli.MsBuild.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1714,
+      "fullName": "tools/net11.0/any/providers/msbuild/Kanject.Cli.MsBuild.deps.json",
+      "length": 9738,
+      "name": "Kanject.Cli.MsBuild.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/msbuild/Kanject.Cli.MsBuild.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 25804,
+      "fullName": "tools/net11.0/any/providers/msbuild/Kanject.Cli.MsBuild.dll",
+      "length": 66560,
+      "name": "Kanject.Cli.MsBuild.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/pt/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2286,
+      "fullName": "tools/net11.0/any/pt/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/ru/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2359,
+      "fullName": "tools/net11.0/any/ru/Spectre.Console.Cli.resources.dll",
+      "length": 5632,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/sv/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2284,
+      "fullName": "tools/net11.0/any/sv/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/templates/Kanject.Cli.Templates.2.9.0.nupkg",
+      "@type": "PackageEntry",
+      "compressedLength": 136641,
+      "fullName": "tools/net11.0/any/templates/Kanject.Cli.Templates.2.9.0.nupkg",
+      "length": 185888,
+      "name": "Kanject.Cli.Templates.2.9.0.nupkg"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/zh-Hans/Spectre.Console.Cli.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2291,
+      "fullName": "tools/net11.0/any/zh-Hans/Spectre.Console.Cli.resources.dll",
+      "length": 5120,
+      "name": "Spectre.Console.Cli.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1753,
+      "fullName": "tools/net10.0/any/providers/aws/kanject-plugin.manifest.json",
+      "length": 4443,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/aws/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 97,
+      "fullName": "tools/net10.0/any/providers/aws/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/dotnet-packaging/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 244,
+      "fullName": "tools/net10.0/any/providers/dotnet-packaging/kanject-plugin.manifest.json",
+      "length": 417,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/dotnet-packaging/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 98,
+      "fullName": "tools/net10.0/any/providers/dotnet-packaging/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/github/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 233,
+      "fullName": "tools/net10.0/any/providers/github/kanject-plugin.manifest.json",
+      "length": 369,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/github/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 98,
+      "fullName": "tools/net10.0/any/providers/github/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/msbuild/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 233,
+      "fullName": "tools/net10.0/any/providers/msbuild/kanject-plugin.manifest.json",
+      "length": 372,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net10.0/any/providers/msbuild/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 98,
+      "fullName": "tools/net10.0/any/providers/msbuild/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1700,
+      "fullName": "tools/net11.0/any/providers/aws/kanject-plugin.manifest.json",
+      "length": 4306,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/aws/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 98,
+      "fullName": "tools/net11.0/any/providers/aws/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/dotnet-packaging/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 244,
+      "fullName": "tools/net11.0/any/providers/dotnet-packaging/kanject-plugin.manifest.json",
+      "length": 417,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/dotnet-packaging/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 98,
+      "fullName": "tools/net11.0/any/providers/dotnet-packaging/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/github/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 233,
+      "fullName": "tools/net11.0/any/providers/github/kanject-plugin.manifest.json",
+      "length": 369,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/github/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 98,
+      "fullName": "tools/net11.0/any/providers/github/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/msbuild/kanject-plugin.manifest.json",
+      "@type": "PackageEntry",
+      "compressedLength": 233,
+      "fullName": "tools/net11.0/any/providers/msbuild/kanject-plugin.manifest.json",
+      "length": 372,
+      "name": "kanject-plugin.manifest.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#tools/net11.0/any/providers/msbuild/kanject-plugin.manifest.sig",
+      "@type": "PackageEntry",
+      "compressedLength": 98,
+      "fullName": "tools/net11.0/any/providers/msbuild/kanject-plugin.manifest.sig",
+      "length": 96,
+      "name": "kanject-plugin.manifest.sig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12981,
+      "fullName": ".signature.p7s",
+      "length": 12981,
+      "name": ".signature.p7s"
+    }
+  ],
+  "packageTypes": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.03.22.07.09/kanject.cli.2.9.0.json#packagetypes/DotnetTool",
+      "@type": "PackageType",
+      "name": "DotnetTool"
+    }
+  ],
+  "tags": [
+    "kanject",
+    "aws",
+    "lambda",
+    "cli",
+    "dotnet-tool"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

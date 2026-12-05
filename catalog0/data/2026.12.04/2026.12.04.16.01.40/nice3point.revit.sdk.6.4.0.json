@@ -1,0 +1,234 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Nice3point",
+  "catalog:commitId": "e845c17f-cbb6-43fd-bbb3-c48db50ad049",
+  "catalog:commitTimeStamp": "2026-12-04T16:01:40.0371782Z",
+  "created": "2026-12-04T15:51:31.087Z",
+  "description": "MSBuild SDK for Revit add-ins development",
+  "developmentDependency": true,
+  "iconFile": "images/PackageIcon.png",
+  "id": "Nice3point.Revit.Sdk",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-04T16:00:49.61Z",
+  "licenseFile": "LICENSE.md",
+  "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+  "listed": true,
+  "packageHash": "NrF7Gu7qjblx1+GjyZaeNPZoEgmax5Df4LQj1j/sBCV6Wlbs+IlTxIEGRRbtDHq0VREQCHDs/qFl4gy7f9vHGw==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 343746,
+  "projectUrl": "https://github.com/Nice3point/RevitTemplates",
+  "published": "2026-12-04T15:51:31.087Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "The Solution template now builds with ModularPipelines 4.0 and .NET 11.\n\nThe build shows its plan before it does any work: preview a whole release without touching GitHub, build only the bundle, or draw the pipeline as a graph, all from the command line.\nTo move an existing solution to the new build, follow the [migration guide](#migration-guide).\n\nTemplates\n\nModularPipelines 4.0 and .NET 11\n\nThe build of the Solution template runs on ModularPipelines 4.0 and .NET 11.\nEvery option of the ModularPipelines command line works next to the compile, pack, test, and publish commands of the build.\ncompile is new: dotnet run -- compile builds the add-in for every Revit version.\n\nSee the release before it happens\n\nAdd --dry-run to any command, and the build prints its plan: every step in the order it runs, the reason a step is skipped, and the time each step should take.\nNothing compiles, nothing is uploaded, and no release appears on GitHub:\n\ndotnet run -- pack publish --dry-run\n\nRun exactly the step you need\n\nNeed only the Autodesk Store bundle?\n--module runs one step together with the steps it depends on and skips everything else:\n\ndotnet run -- pack --module CreateBundleModule\n\nNot sure what a step is called?\n--list-modules prints every step of a command with its dependencies:\n\ndotnet run -- pack --list-modules\n\nThe pipeline as a picture\n\n--graph exports the dependencies between the steps to Mermaid, DOT, or JSON.\nPaste the Mermaid output into a pull request or a wiki page to show reviewers how a release runs:\n\ndotnet run -- pack publish --graph mermaid\n\nThe ModularPipelines [command line](https://modularpipelines.tomlonghurst.dev/docs/how-to/command-line) reference lists the other options, such as --skip-module.\n\nCatch a missing setting before the first step\n\nAn empty upgrade code used to surface at the very end of pack, after the add-in had compiled for every Revit version.\nNow the build validates build/appsettings.json the moment it starts and reports every missing setting at once:\n\nOptionsValidationException: UpgradeCode: The UpgradeCode field is required.\n\nThe check is source-generated from the validation attributes of the options class.\nTo make your own setting required, mark its property with [Required]:\n\npublic sealed class InstallerOptions\n{\n    [Required]\n    public Guid? UpgradeCode { get; set; }\n}\n\nA build that reads like a release\n\nThe steps of the build follow the stages of a release in build/Pipeline: Versioning, Compilation, Testing, Packaging, and Publishing.\nEach options class is next to the steps that read it: InstallerOptions is in Packaging with CreateInstallerModule.\n\nWiX commands\n\nThe build calls WiX through context.Tools.Wix, the same way it calls dotnet and git.\nEach command has an options record in build/Wix, in a folder per command group:\n\nawait context.Tools.Wix.Extension.AddAsync(new WixExtensionAddOptions(WixToolset.UI.wixext/7.0.1)\n{\n    Global = true\n}, cancellationToken: cancellationToken);\n\nTo run another WiX command, add its options record and a method to its command group.\n\nInstaller\n\nCompile-time checks for the installer manifest\n\nThe build and the installer exchange the release data through one class.\nThe installer project declares InstallerManifest in installer/Manifest.\nThe build project compiles the same files.\nA source-generated JSON context writes the manifest in the build and reads it in the installer:\n\npublic sealed record InstallerManifest\n{\n    public required string ProductName { get; init; }\n    public required Version ProductVersion { get; init; }\n    public required Guid UpgradeCode { get; init; }\n    public required string ReleaseVersion { get; init; }\n    public required string OutputDirectory { get; init; }\n    public required IReadOnlyList<AddinContent> Content { get; init; }\n}\n\nRename or drop a property, and the build project stops compiling instead of the installer failing at the end of pack.\nTo pass another value to the installer, such as the publisher name, add a required property to the manifest: the build doesn't compile until CreateInstallerModule sets it.\n\nA separate package for each installation scope\n\nThe classes in installer/Layouts define the package of an installation scope, the feature of every Revit version, and the cabinets.\nProgram.cs reads the manifest and builds a package for each scope:\n\nvar manifest = manifestFile.ReadJson(InstallerJsonContext.Default.InstallerManifest);\n\nforeach (var scope in scopes)\n{\n    var package = manifest.CreatePackageLayout(contentRoot, scope);\n    package.BuildMsi();\n}\n\n• The per-user and the per-machine packages are separate WixSharp projects.\n  A setting of one package doesn't apply to the other.\n• Project.Media declares the cabinets of a package.\n• A package installs no empty directory.\n  If the file sets exclude every file of a directory in the publish output, for example a directory with only .pdb files, the package skips the directory.\n• Uninstalling a package removes every empty directory that the package created.\n\nOther changes\n\n• The installer step deletes the temporary WiX folder even if the installer build fails.\n• The release step opens the assets that it uploads to GitHub with read-only access.\n• The clean step runs with pack and exists only in a solution with the installer or the bundle.\n• .gitignore excludes .modularpipelines, the folder where ModularPipelines saves a report of every run.\n• The readme of the solution lists .NET 11 as a prerequisite and the commands of the build for the options of the solution.\n• Updated dependencies.\n\nSDK\n\n• Added .NET 11 support for MSBuild.\n• Updated dependencies.\n\nMigration guide\n\nA solution that you created earlier keeps its old build until you replace it with the steps below.\n\nSolution\n\n1. Install the .NET 11 SDK and set the SDK version in global.json to 11.0.100.\n2. Create a temporary solution with version 6.4.0 and the same options.\n   Replace the build and installer folders of your solution with its folders and keep your build/appsettings.json: it stores the upgrade code of the installer.\n3. Add /.modularpipelines/ to .gitignore.\n4. Run the build with the compile command in .github/workflows/Compile.yml and in the .run/Compile.run.xml configuration of Rider:\n\n   # Before\n   run: dotnet run -c Release\n\n   # After\n   run: dotnet run -c Release -- compile\n\n5. Move each of your own steps to a folder of build/Pipeline and register it on the builder:\n\n   // Before\n   builder.Services.AddModule<SignInstallerModule>();\n\n   await builder.Build().RunAsync();\n\n   // After\n   builder.AddModule<SignInstallerModule>();\n\n   await builder.RunAsync();\n\n6. Update the step to the ModularPipelines 4.0 API.\n   The ModularPipelines [migration guide](https://modularpipelines.tomlonghurst.dev/docs/migrating-to-v4) lists every change:\n\n   // Before\n   protected override async Task ExecuteModuleAsync(IModuleContext context, CancellationToken cancellationToken)\n   {\n       var versioningResult = await context.GetModule<ResolveVersioningModule>();\n       var versioning = versioningResult.ValueOrDefault!;\n\n       await context.SubModule(configuration, async () => await context.DotNet().Build(new DotNetBuildOptions\n       {\n           Configuration = configuration\n       }, cancellationToken: cancellationToken));\n   }\n\n   // After\n   protected override async Task ExecuteAsync(IModuleContext context, CancellationToken cancellationToken)\n   {\n       var versioningResult = await context.GetModule<ResolveVersioningModule>();\n       var versioning = versioningResult.Value;\n\n       await context.RunSubModuleAsync(configuration, token => context.Tools.DotNet.BuildAsync(new DotNetBuildOptions\n       {\n           Configuration = configuration\n       }, cancellationToken: token), cancellationToken);\n   }\n\n7. Turn each of your own options records into a class with set properties, add a validator, and validate the options at startup:\n\n   // Before\n   public sealed record SigningOptions\n   {\n       [Required]\n       public string CertificatePath { get; init; } = null!;\n   }\n\n   builder.Services.AddOptions<SigningOptions>().Bind(builder.Configuration.GetSection(Signing)).ValidateDataAnnotations();\n\n   // After\n   public sealed class SigningOptions\n   {\n       [Required]\n       public string CertificatePath { get; set; } = null!;\n   }\n\n   [OptionsValidator]\n   internal sealed partial class SigningOptionsValidator : IValidateOptions<SigningOptions>;\n\n   builder.Services.AddOptionsWithValidateOnStart<SigningOptions>().Bind(builder.Configuration.GetSection(Signing));\n   builder.Services.AddSingleton<IValidateOptions<SigningOptions>, SigningOptionsValidator>();",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#repository",
+    "commit": "f0294a535cd9d3d143cec96803d87e4a08081d0d",
+    "type": "git",
+    "url": "https://github.com/Nice3point/RevitTemplates"
+  },
+  "verbatimVersion": "6.4.0",
+  "version": "6.4.0",
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Nice3point.Revit.Sdk.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3566,
+      "fullName": "Nice3point.Revit.Sdk.nuspec",
+      "length": 9871,
+      "name": "Nice3point.Revit.Sdk.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#LICENSE.md",
+      "@type": "PackageEntry",
+      "compressedLength": 631,
+      "fullName": "LICENSE.md",
+      "length": 1066,
+      "name": "LICENSE.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 3960,
+      "fullName": "README.md",
+      "length": 13112,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Nice3point.Revit.Common.props",
+      "@type": "PackageEntry",
+      "compressedLength": 706,
+      "fullName": "Sdk/Nice3point.Revit.Common.props",
+      "length": 2758,
+      "name": "Nice3point.Revit.Common.props"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Nice3point.Revit.Common.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 591,
+      "fullName": "Sdk/Nice3point.Revit.Common.targets",
+      "length": 1526,
+      "name": "Nice3point.Revit.Common.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Nice3point.Revit.GenerateCompatibleDefineConstants.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 390,
+      "fullName": "Sdk/Nice3point.Revit.GenerateCompatibleDefineConstants.targets",
+      "length": 1107,
+      "name": "Nice3point.Revit.GenerateCompatibleDefineConstants.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Nice3point.Revit.ImplicitUsings.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 634,
+      "fullName": "Sdk/Nice3point.Revit.ImplicitUsings.targets",
+      "length": 2336,
+      "name": "Nice3point.Revit.ImplicitUsings.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Nice3point.Revit.PatchManifest.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 299,
+      "fullName": "Sdk/Nice3point.Revit.PatchManifest.targets",
+      "length": 718,
+      "name": "Nice3point.Revit.PatchManifest.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Nice3point.Revit.Publish.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 899,
+      "fullName": "Sdk/Nice3point.Revit.Publish.targets",
+      "length": 3973,
+      "name": "Nice3point.Revit.Publish.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Nice3point.Revit.Repack.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 1205,
+      "fullName": "Sdk/Nice3point.Revit.Repack.targets",
+      "length": 4492,
+      "name": "Nice3point.Revit.Repack.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Sdk.props",
+      "@type": "PackageEntry",
+      "compressedLength": 453,
+      "fullName": "Sdk/Sdk.props",
+      "length": 1233,
+      "name": "Sdk.props"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#Sdk/Sdk.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 212,
+      "fullName": "Sdk/Sdk.targets",
+      "length": 522,
+      "name": "Sdk.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#images/PackageIcon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 24244,
+      "fullName": "images/PackageIcon.png",
+      "length": 24234,
+      "name": "PackageIcon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#tasks/net11.0/Nice3point.Revit.Sdk.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 8139,
+      "fullName": "tasks/net11.0/Nice3point.Revit.Sdk.dll",
+      "length": 17920,
+      "name": "Nice3point.Revit.Sdk.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#tasks/net48/Nice3point.Revit.Sdk.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 146241,
+      "fullName": "tasks/net48/Nice3point.Revit.Sdk.dll",
+      "length": 360448,
+      "name": "Nice3point.Revit.Sdk.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#tasks/netstandard2.0/Nice3point.Revit.Sdk.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 134945,
+      "fullName": "tasks/netstandard2.0/Nice3point.Revit.Sdk.dll",
+      "length": 331776,
+      "name": "Nice3point.Revit.Sdk.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12984,
+      "fullName": ".signature.p7s",
+      "length": 12984,
+      "name": ".signature.p7s"
+    }
+  ],
+  "packageTypes": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.01.40/nice3point.revit.sdk.6.4.0.json#packagetypes/MSBuildSdk",
+      "@type": "PackageType",
+      "name": "MSBuildSdk"
+    }
+  ],
+  "tags": [
+    "autodesk",
+    "revit",
+    "msbuild",
+    "sdk"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

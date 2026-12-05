@@ -1,0 +1,1059 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Nice3point",
+  "catalog:commitId": "7ecb3573-9963-4b67-89f0-75dba1ec51e0",
+  "catalog:commitTimeStamp": "2026-12-04T16:03:44.9218766Z",
+  "created": "2026-12-04T15:51:34.863Z",
+  "description": "Project templates for Revit add-ins",
+  "developmentDependency": true,
+  "iconFile": "images/PackageIcon.png",
+  "id": "Nice3point.Revit.Templates",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-04T16:03:40.8Z",
+  "licenseFile": "LICENSE.md",
+  "licenseUrl": "https://aka.ms/deprecateLicenseUrl",
+  "listed": true,
+  "packageHash": "RE3KVj89WG0tKldkXxngkqs9yxMN8XOoDaAyiNRl8rfEu6fNWazjb3BXv8uxKYOxcTxQxC+cBRSwQm++xmtO3A==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 212025,
+  "projectUrl": "https://github.com/Nice3point/RevitTemplates",
+  "published": "2026-12-04T15:51:34.863Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "The Solution template now builds with ModularPipelines 4.0 and .NET 11.\n\nThe build shows its plan before it does any work: preview a whole release without touching GitHub, build only the bundle, or draw the pipeline as a graph, all from the command line.\nTo move an existing solution to the new build, follow the [migration guide](#migration-guide).\n\nTemplates\n\nModularPipelines 4.0 and .NET 11\n\nThe build of the Solution template runs on ModularPipelines 4.0 and .NET 11.\nEvery option of the ModularPipelines command line works next to the compile, pack, test, and publish commands of the build.\ncompile is new: dotnet run -- compile builds the add-in for every Revit version.\n\nSee the release before it happens\n\nAdd --dry-run to any command, and the build prints its plan: every step in the order it runs, the reason a step is skipped, and the time each step should take.\nNothing compiles, nothing is uploaded, and no release appears on GitHub:\n\ndotnet run -- pack publish --dry-run\n\nRun exactly the step you need\n\nNeed only the Autodesk Store bundle?\n--module runs one step together with the steps it depends on and skips everything else:\n\ndotnet run -- pack --module CreateBundleModule\n\nNot sure what a step is called?\n--list-modules prints every step of a command with its dependencies:\n\ndotnet run -- pack --list-modules\n\nThe pipeline as a picture\n\n--graph exports the dependencies between the steps to Mermaid, DOT, or JSON.\nPaste the Mermaid output into a pull request or a wiki page to show reviewers how a release runs:\n\ndotnet run -- pack publish --graph mermaid\n\nThe ModularPipelines [command line](https://modularpipelines.tomlonghurst.dev/docs/how-to/command-line) reference lists the other options, such as --skip-module.\n\nCatch a missing setting before the first step\n\nAn empty upgrade code used to surface at the very end of pack, after the add-in had compiled for every Revit version.\nNow the build validates build/appsettings.json the moment it starts and reports every missing setting at once:\n\nOptionsValidationException: UpgradeCode: The UpgradeCode field is required.\n\nThe check is source-generated from the validation attributes of the options class.\nTo make your own setting required, mark its property with [Required]:\n\npublic sealed class InstallerOptions\n{\n    [Required]\n    public Guid? UpgradeCode { get; set; }\n}\n\nA build that reads like a release\n\nThe steps of the build follow the stages of a release in build/Pipeline: Versioning, Compilation, Testing, Packaging, and Publishing.\nEach options class is next to the steps that read it: InstallerOptions is in Packaging with CreateInstallerModule.\n\nWiX commands\n\nThe build calls WiX through context.Tools.Wix, the same way it calls dotnet and git.\nEach command has an options record in build/Wix, in a folder per command group:\n\nawait context.Tools.Wix.Extension.AddAsync(new WixExtensionAddOptions(WixToolset.UI.wixext/7.0.1)\n{\n    Global = true\n}, cancellationToken: cancellationToken);\n\nTo run another WiX command, add its options record and a method to its command group.\n\nInstaller\n\nCompile-time checks for the installer manifest\n\nThe build and the installer exchange the release data through one class.\nThe installer project declares InstallerManifest in installer/Manifest.\nThe build project compiles the same files.\nA source-generated JSON context writes the manifest in the build and reads it in the installer:\n\npublic sealed record InstallerManifest\n{\n    public required string ProductName { get; init; }\n    public required Version ProductVersion { get; init; }\n    public required Guid UpgradeCode { get; init; }\n    public required string ReleaseVersion { get; init; }\n    public required string OutputDirectory { get; init; }\n    public required IReadOnlyList<AddinContent> Content { get; init; }\n}\n\nRename or drop a property, and the build project stops compiling instead of the installer failing at the end of pack.\nTo pass another value to the installer, such as the publisher name, add a required property to the manifest: the build doesn't compile until CreateInstallerModule sets it.\n\nA separate package for each installation scope\n\nThe classes in installer/Layouts define the package of an installation scope, the feature of every Revit version, and the cabinets.\nProgram.cs reads the manifest and builds a package for each scope:\n\nvar manifest = manifestFile.ReadJson(InstallerJsonContext.Default.InstallerManifest);\n\nforeach (var scope in scopes)\n{\n    var package = manifest.CreatePackageLayout(contentRoot, scope);\n    package.BuildMsi();\n}\n\n• The per-user and the per-machine packages are separate WixSharp projects.\n  A setting of one package doesn't apply to the other.\n• Project.Media declares the cabinets of a package.\n• A package installs no empty directory.\n  If the file sets exclude every file of a directory in the publish output, for example a directory with only .pdb files, the package skips the directory.\n• Uninstalling a package removes every empty directory that the package created.\n\nOther changes\n\n• The installer step deletes the temporary WiX folder even if the installer build fails.\n• The release step opens the assets that it uploads to GitHub with read-only access.\n• The clean step runs with pack and exists only in a solution with the installer or the bundle.\n• .gitignore excludes .modularpipelines, the folder where ModularPipelines saves a report of every run.\n• The readme of the solution lists .NET 11 as a prerequisite and the commands of the build for the options of the solution.\n• Updated dependencies.\n\nSDK\n\n• Added .NET 11 support for MSBuild.\n• Updated dependencies.\n\nMigration guide\n\nA solution that you created earlier keeps its old build until you replace it with the steps below.\n\nSolution\n\n1. Install the .NET 11 SDK and set the SDK version in global.json to 11.0.100.\n2. Create a temporary solution with version 6.4.0 and the same options.\n   Replace the build and installer folders of your solution with its folders and keep your build/appsettings.json: it stores the upgrade code of the installer.\n3. Add /.modularpipelines/ to .gitignore.\n4. Run the build with the compile command in .github/workflows/Compile.yml and in the .run/Compile.run.xml configuration of Rider:\n\n   # Before\n   run: dotnet run -c Release\n\n   # After\n   run: dotnet run -c Release -- compile\n\n5. Move each of your own steps to a folder of build/Pipeline and register it on the builder:\n\n   // Before\n   builder.Services.AddModule<SignInstallerModule>();\n\n   await builder.Build().RunAsync();\n\n   // After\n   builder.AddModule<SignInstallerModule>();\n\n   await builder.RunAsync();\n\n6. Update the step to the ModularPipelines 4.0 API.\n   The ModularPipelines [migration guide](https://modularpipelines.tomlonghurst.dev/docs/migrating-to-v4) lists every change:\n\n   // Before\n   protected override async Task ExecuteModuleAsync(IModuleContext context, CancellationToken cancellationToken)\n   {\n       var versioningResult = await context.GetModule<ResolveVersioningModule>();\n       var versioning = versioningResult.ValueOrDefault!;\n\n       await context.SubModule(configuration, async () => await context.DotNet().Build(new DotNetBuildOptions\n       {\n           Configuration = configuration\n       }, cancellationToken: cancellationToken));\n   }\n\n   // After\n   protected override async Task ExecuteAsync(IModuleContext context, CancellationToken cancellationToken)\n   {\n       var versioningResult = await context.GetModule<ResolveVersioningModule>();\n       var versioning = versioningResult.Value;\n\n       await context.RunSubModuleAsync(configuration, token => context.Tools.DotNet.BuildAsync(new DotNetBuildOptions\n       {\n           Configuration = configuration\n       }, cancellationToken: token), cancellationToken);\n   }\n\n7. Turn each of your own options records into a class with set properties, add a validator, and validate the options at startup:\n\n   // Before\n   public sealed record SigningOptions\n   {\n       [Required]\n       public string CertificatePath { get; init; } = null!;\n   }\n\n   builder.Services.AddOptions<SigningOptions>().Bind(builder.Configuration.GetSection(Signing)).ValidateDataAnnotations();\n\n   // After\n   public sealed class SigningOptions\n   {\n       [Required]\n       public string CertificatePath { get; set; } = null!;\n   }\n\n   [OptionsValidator]\n   internal sealed partial class SigningOptionsValidator : IValidateOptions<SigningOptions>;\n\n   builder.Services.AddOptionsWithValidateOnStart<SigningOptions>().Bind(builder.Configuration.GetSection(Signing));\n   builder.Services.AddSingleton<IValidateOptions<SigningOptions>, SigningOptionsValidator>();",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#repository",
+    "commit": "f0294a535cd9d3d143cec96803d87e4a08081d0d",
+    "type": "git",
+    "url": "https://github.com/Nice3point/RevitTemplates"
+  },
+  "verbatimVersion": "6.4.0",
+  "version": "6.4.0",
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#Nice3point.Revit.Templates.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3560,
+      "fullName": "Nice3point.Revit.Templates.nuspec",
+      "length": 9877,
+      "name": "Nice3point.Revit.Templates.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#LICENSE.md",
+      "@type": "PackageEntry",
+      "compressedLength": 631,
+      "fullName": "LICENSE.md",
+      "length": 1066,
+      "name": "LICENSE.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 856,
+      "fullName": "README.md",
+      "length": 1980,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Benchmark.Revit/.template.config/dotnetcli.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 106,
+      "fullName": "content/Nice3point.Benchmark.Revit/.template.config/dotnetcli.host.json",
+      "length": 122,
+      "name": "dotnetcli.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Benchmark.Revit/.template.config/ide.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 69,
+      "fullName": "content/Nice3point.Benchmark.Revit/.template.config/ide.host.json",
+      "length": 76,
+      "name": "ide.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Benchmark.Revit/.template.config/template.json",
+      "@type": "PackageEntry",
+      "compressedLength": 314,
+      "fullName": "content/Nice3point.Benchmark.Revit/.template.config/template.json",
+      "length": 624,
+      "name": "template.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Benchmark.Revit/Benchmarks/RevitBenchmarks.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 388,
+      "fullName": "content/Nice3point.Benchmark.Revit/Benchmarks/RevitBenchmarks.cs",
+      "length": 813,
+      "name": "RevitBenchmarks.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Benchmark.Revit/Nice3point.Benchmark.Revit.1.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 381,
+      "fullName": "content/Nice3point.Benchmark.Revit/Nice3point.Benchmark.Revit.1.csproj",
+      "length": 960,
+      "name": "Nice3point.Benchmark.Revit.1.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Benchmark.Revit/Program.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 216,
+      "fullName": "content/Nice3point.Benchmark.Revit/Program.cs",
+      "length": 414,
+      "name": "Program.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/.template.config/dotnetcli.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 200,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/.template.config/dotnetcli.host.json",
+      "length": 380,
+      "name": "dotnetcli.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/.template.config/ide.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 149,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/.template.config/ide.host.json",
+      "length": 254,
+      "name": "ide.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/.template.config/template.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1234,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/.template.config/template.json",
+      "length": 5092,
+      "name": "template.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Application.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 497,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Application.cs",
+      "length": 1514,
+      "name": "Application.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Commands/StartupCommand.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 391,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Commands/StartupCommand.cs",
+      "length": 825,
+      "name": "StartupCommand.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Host.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 950,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Host.cs",
+      "length": 2835,
+      "name": "Host.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Nice3point.Revit.AddIn.1.addin",
+      "@type": "PackageEntry",
+      "compressedLength": 305,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Nice3point.Revit.AddIn.1.addin",
+      "length": 952,
+      "name": "Nice3point.Revit.AddIn.1.addin"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Nice3point.Revit.AddIn.1.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 658,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Nice3point.Revit.AddIn.1.csproj",
+      "length": 2199,
+      "name": "Nice3point.Revit.AddIn.1.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Resources/Icons/RibbonIcon16.png",
+      "@type": "PackageEntry",
+      "compressedLength": 1367,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Resources/Icons/RibbonIcon16.png",
+      "length": 1362,
+      "name": "RibbonIcon16.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Resources/Icons/RibbonIcon32.png",
+      "@type": "PackageEntry",
+      "compressedLength": 3381,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Resources/Icons/RibbonIcon32.png",
+      "length": 3376,
+      "name": "RibbonIcon32.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Application/Resources/keep.folder",
+      "@type": "PackageEntry",
+      "compressedLength": 5,
+      "fullName": "content/Nice3point.Revit.AddIn.Application/Resources/keep.folder",
+      "length": 3,
+      "name": "keep.folder"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Module/.template.config/dotnetcli.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 165,
+      "fullName": "content/Nice3point.Revit.AddIn.Module/.template.config/dotnetcli.host.json",
+      "length": 264,
+      "name": "dotnetcli.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Module/.template.config/ide.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 132,
+      "fullName": "content/Nice3point.Revit.AddIn.Module/.template.config/ide.host.json",
+      "length": 172,
+      "name": "ide.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Module/.template.config/template.json",
+      "@type": "PackageEntry",
+      "compressedLength": 475,
+      "fullName": "content/Nice3point.Revit.AddIn.Module/.template.config/template.json",
+      "length": 1037,
+      "name": "template.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Module/Nice3point.Revit.AddIn.1.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 465,
+      "fullName": "content/Nice3point.Revit.AddIn.Module/Nice3point.Revit.AddIn.1.csproj",
+      "length": 1316,
+      "name": "Nice3point.Revit.AddIn.1.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Module/ViewModels/Nice3point.Revit.AddIn.1ViewModel.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 160,
+      "fullName": "content/Nice3point.Revit.AddIn.Module/ViewModels/Nice3point.Revit.AddIn.1ViewModel.cs",
+      "length": 220,
+      "name": "Nice3point.Revit.AddIn.1ViewModel.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Module/Views/Nice3point.Revit.AddIn.1View.xaml",
+      "@type": "PackageEntry",
+      "compressedLength": 403,
+      "fullName": "content/Nice3point.Revit.AddIn.Module/Views/Nice3point.Revit.AddIn.1View.xaml",
+      "length": 874,
+      "name": "Nice3point.Revit.AddIn.1View.xaml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Module/Views/Nice3point.Revit.AddIn.1View.xaml.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 283,
+      "fullName": "content/Nice3point.Revit.AddIn.Module/Views/Nice3point.Revit.AddIn.1View.xaml.cs",
+      "length": 597,
+      "name": "Nice3point.Revit.AddIn.1View.xaml.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.editorconfig",
+      "@type": "PackageEntry",
+      "compressedLength": 17074,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.editorconfig",
+      "length": 111936,
+      "name": ".editorconfig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.gitattributes",
+      "@type": "PackageEntry",
+      "compressedLength": 35,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.gitattributes",
+      "length": 33,
+      "name": ".gitattributes"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.github/workflows/Compile.yml",
+      "@type": "PackageEntry",
+      "compressedLength": 411,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.github/workflows/Compile.yml",
+      "length": 824,
+      "name": "Compile.yml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.github/workflows/PublishRelease.yml",
+      "@type": "PackageEntry",
+      "compressedLength": 602,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.github/workflows/PublishRelease.yml",
+      "length": 1445,
+      "name": "PublishRelease.yml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.gitignore",
+      "@type": "PackageEntry",
+      "compressedLength": 151,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.gitignore",
+      "length": 215,
+      "name": ".gitignore"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.run/Compile.run.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 409,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.run/Compile.run.xml",
+      "length": 1174,
+      "name": "Compile.run.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.run/Pack.run.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 406,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.run/Pack.run.xml",
+      "length": 1168,
+      "name": "Pack.run.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.sourcyroot",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.sourcyroot",
+      "length": 0,
+      "name": ".sourcyroot"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.template.config/dotnetcli.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 223,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.template.config/dotnetcli.host.json",
+      "length": 540,
+      "name": "dotnetcli.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.template.config/ide.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 163,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.template.config/ide.host.json",
+      "length": 405,
+      "name": "ide.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/.template.config/template.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1326,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/.template.config/template.json",
+      "length": 5935,
+      "name": "template.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/CHANGELOG.md",
+      "@type": "PackageEntry",
+      "compressedLength": 35,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/CHANGELOG.md",
+      "length": 33,
+      "name": "CHANGELOG.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/Nice3point.Revit.AddIn.1.sln",
+      "@type": "PackageEntry",
+      "compressedLength": 634,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/Nice3point.Revit.AddIn.1.sln",
+      "length": 3604,
+      "name": "Nice3point.Revit.AddIn.1.sln"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/Nice3point.Revit.AddIn.1.slnx",
+      "@type": "PackageEntry",
+      "compressedLength": 347,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/Nice3point.Revit.AddIn.1.slnx",
+      "length": 2086,
+      "name": "Nice3point.Revit.AddIn.1.slnx"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 5175,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/README.md",
+      "length": 16791,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/azure-pipelines.yml",
+      "@type": "PackageEntry",
+      "compressedLength": 702,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/azure-pipelines.yml",
+      "length": 1584,
+      "name": "azure-pipelines.yml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Build.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 507,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Build.csproj",
+      "length": 1400,
+      "name": "Build.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/BuildOptions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 508,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/BuildOptions.cs",
+      "length": 1103,
+      "name": "BuildOptions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/BuildOptionsValidator.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 166,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/BuildOptionsValidator.cs",
+      "length": 272,
+      "name": "BuildOptionsValidator.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Compilation/CleanProjectModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 513,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Compilation/CleanProjectModule.cs",
+      "length": 1150,
+      "name": "CleanProjectModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Compilation/CompileProjectModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 677,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Compilation/CompileProjectModule.cs",
+      "length": 1902,
+      "name": "CompileProjectModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/BundleOptions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 481,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/BundleOptions.cs",
+      "length": 1121,
+      "name": "BundleOptions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/BundleOptionsValidator.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 184,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/BundleOptionsValidator.cs",
+      "length": 283,
+      "name": "BundleOptionsValidator.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/CreateBundleModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1919,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/CreateBundleModule.cs",
+      "length": 6298,
+      "name": "CreateBundleModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/CreateInstallerModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 2435,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/CreateInstallerModule.cs",
+      "length": 8442,
+      "name": "CreateInstallerModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/InstallerOptions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 397,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/InstallerOptions.cs",
+      "length": 876,
+      "name": "InstallerOptions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/InstallerOptionsValidator.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 166,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Packaging/InstallerOptionsValidator.cs",
+      "length": 273,
+      "name": "InstallerOptionsValidator.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/GenerateChangelogModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1556,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/GenerateChangelogModule.cs",
+      "length": 5408,
+      "name": "GenerateChangelogModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/GenerateGitHubChangelogModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 744,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/GenerateGitHubChangelogModule.cs",
+      "length": 1966,
+      "name": "GenerateGitHubChangelogModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/PublishGithubModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1303,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/PublishGithubModule.cs",
+      "length": 3878,
+      "name": "PublishGithubModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/PublishOptions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 376,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Publishing/PublishOptions.cs",
+      "length": 772,
+      "name": "PublishOptions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Testing/TestProjectModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 582,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Testing/TestProjectModule.cs",
+      "length": 1492,
+      "name": "TestProjectModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/PreviousRelease.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 404,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/PreviousRelease.cs",
+      "length": 903,
+      "name": "PreviousRelease.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/ResolveConfigurationsModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 861,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/ResolveConfigurationsModule.cs",
+      "length": 2341,
+      "name": "ResolveConfigurationsModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/ResolveVersioningModule.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1161,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/ResolveVersioningModule.cs",
+      "length": 4107,
+      "name": "ResolveVersioningModule.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/ResolveVersioningResult.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 507,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Pipeline/Versioning/ResolveVersioningResult.cs",
+      "length": 1527,
+      "name": "ResolveVersioningResult.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Program.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 547,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Program.cs",
+      "length": 2221,
+      "name": "Program.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/Eula/IWixEula.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 418,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/Eula/IWixEula.cs",
+      "length": 945,
+      "name": "IWixEula.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/Eula/WixEula.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 307,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/Eula/WixEula.cs",
+      "length": 589,
+      "name": "WixEula.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/Eula/WixEulaAcceptOptions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 275,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/Eula/WixEulaAcceptOptions.cs",
+      "length": 420,
+      "name": "WixEulaAcceptOptions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/Extension/IWixExtension.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 414,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/Extension/IWixExtension.cs",
+      "length": 962,
+      "name": "IWixExtension.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/Extension/WixExtension.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 311,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/Extension/WixExtension.cs",
+      "length": 608,
+      "name": "WixExtension.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/Extension/WixExtensionAddOptions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 490,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/Extension/WixExtensionAddOptions.cs",
+      "length": 915,
+      "name": "WixExtensionAddOptions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/IWix.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 208,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/IWix.cs",
+      "length": 470,
+      "name": "IWix.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/WixOptions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 271,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/WixOptions.cs",
+      "length": 445,
+      "name": "WixOptions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/WixRegistration.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 473,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/WixRegistration.cs",
+      "length": 1221,
+      "name": "WixRegistration.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/Wix/WixToolset.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 229,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/Wix/WixToolset.cs",
+      "length": 435,
+      "name": "WixToolset.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/build/appsettings.json",
+      "@type": "PackageEntry",
+      "compressedLength": 220,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/build/appsettings.json",
+      "length": 402,
+      "name": "appsettings.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/global.json",
+      "@type": "PackageEntry",
+      "compressedLength": 143,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/global.json",
+      "length": 192,
+      "name": "global.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Installer.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 347,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Installer.csproj",
+      "length": 781,
+      "name": "Installer.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Layouts/FeatureLayout.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1724,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Layouts/FeatureLayout.cs",
+      "length": 5888,
+      "name": "FeatureLayout.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Layouts/MediaLayout.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 807,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Layouts/MediaLayout.cs",
+      "length": 2111,
+      "name": "MediaLayout.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Layouts/PackageLayout.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1385,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Layouts/PackageLayout.cs",
+      "length": 4034,
+      "name": "PackageLayout.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Manifest/FileSetRoles.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 342,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Manifest/FileSetRoles.cs",
+      "length": 747,
+      "name": "FileSetRoles.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Manifest/InstallerJsonContext.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 317,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Manifest/InstallerJsonContext.cs",
+      "length": 554,
+      "name": "InstallerJsonContext.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Manifest/InstallerManifest.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1284,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Manifest/InstallerManifest.cs",
+      "length": 4782,
+      "name": "InstallerManifest.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Manifest/JsonFileExtensions.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 718,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Manifest/JsonFileExtensions.cs",
+      "length": 1966,
+      "name": "JsonFileExtensions.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Program.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 318,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Program.cs",
+      "length": 614,
+      "name": "Program.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Resources/Icons/BackgroundImage.png",
+      "@type": "PackageEntry",
+      "compressedLength": 22457,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Resources/Icons/BackgroundImage.png",
+      "length": 23500,
+      "name": "BackgroundImage.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Resources/Icons/BannerImage.png",
+      "@type": "PackageEntry",
+      "compressedLength": 6876,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Resources/Icons/BannerImage.png",
+      "length": 6996,
+      "name": "BannerImage.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/installer/Resources/Icons/ShellIcon.ico",
+      "@type": "PackageEntry",
+      "compressedLength": 28924,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/installer/Resources/Icons/ShellIcon.ico",
+      "length": 67646,
+      "name": "ShellIcon.ico"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/source/keep.folder",
+      "@type": "PackageEntry",
+      "compressedLength": 5,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/source/keep.folder",
+      "length": 3,
+      "name": "keep.folder"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn.Solution/tests/keep.folder",
+      "@type": "PackageEntry",
+      "compressedLength": 5,
+      "fullName": "content/Nice3point.Revit.AddIn.Solution/tests/keep.folder",
+      "length": 3,
+      "name": "keep.folder"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/.template.config/dotnetcli.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 224,
+      "fullName": "content/Nice3point.Revit.AddIn/.template.config/dotnetcli.host.json",
+      "length": 524,
+      "name": "dotnetcli.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/.template.config/ide.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 166,
+      "fullName": "content/Nice3point.Revit.AddIn/.template.config/ide.host.json",
+      "length": 404,
+      "name": "ide.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/.template.config/template.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1384,
+      "fullName": "content/Nice3point.Revit.AddIn/.template.config/template.json",
+      "length": 6025,
+      "name": "template.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Application.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 497,
+      "fullName": "content/Nice3point.Revit.AddIn/Application.cs",
+      "length": 1514,
+      "name": "Application.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Commands/StartupCommand.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 519,
+      "fullName": "content/Nice3point.Revit.AddIn/Commands/StartupCommand.cs",
+      "length": 1490,
+      "name": "StartupCommand.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Diagnostics/AppDomainExceptionsHandler.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 700,
+      "fullName": "content/Nice3point.Revit.AddIn/Diagnostics/AppDomainExceptionsHandler.cs",
+      "length": 2363,
+      "name": "AppDomainExceptionsHandler.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Host.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1088,
+      "fullName": "content/Nice3point.Revit.AddIn/Host.cs",
+      "length": 3673,
+      "name": "Host.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Logging/LoggingRegistration.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1011,
+      "fullName": "content/Nice3point.Revit.AddIn/Logging/LoggingRegistration.cs",
+      "length": 3641,
+      "name": "LoggingRegistration.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Nice3point.Revit.AddIn.1.addin",
+      "@type": "PackageEntry",
+      "compressedLength": 305,
+      "fullName": "content/Nice3point.Revit.AddIn/Nice3point.Revit.AddIn.1.addin",
+      "length": 952,
+      "name": "Nice3point.Revit.AddIn.1.addin"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Nice3point.Revit.AddIn.1.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 738,
+      "fullName": "content/Nice3point.Revit.AddIn/Nice3point.Revit.AddIn.1.csproj",
+      "length": 2707,
+      "name": "Nice3point.Revit.AddIn.1.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Resources/Icons/RibbonIcon16.png",
+      "@type": "PackageEntry",
+      "compressedLength": 1367,
+      "fullName": "content/Nice3point.Revit.AddIn/Resources/Icons/RibbonIcon16.png",
+      "length": 1362,
+      "name": "RibbonIcon16.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Resources/Icons/RibbonIcon32.png",
+      "@type": "PackageEntry",
+      "compressedLength": 3381,
+      "fullName": "content/Nice3point.Revit.AddIn/Resources/Icons/RibbonIcon32.png",
+      "length": 3376,
+      "name": "RibbonIcon32.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Resources/keep.folder",
+      "@type": "PackageEntry",
+      "compressedLength": 5,
+      "fullName": "content/Nice3point.Revit.AddIn/Resources/keep.folder",
+      "length": 3,
+      "name": "keep.folder"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/ViewModels/Nice3point.Revit.AddIn.1ViewModel.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 160,
+      "fullName": "content/Nice3point.Revit.AddIn/ViewModels/Nice3point.Revit.AddIn.1ViewModel.cs",
+      "length": 220,
+      "name": "Nice3point.Revit.AddIn.1ViewModel.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Views/Nice3point.Revit.AddIn.1View.xaml",
+      "@type": "PackageEntry",
+      "compressedLength": 403,
+      "fullName": "content/Nice3point.Revit.AddIn/Views/Nice3point.Revit.AddIn.1View.xaml",
+      "length": 874,
+      "name": "Nice3point.Revit.AddIn.1View.xaml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.AddIn/Views/Nice3point.Revit.AddIn.1View.xaml.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 283,
+      "fullName": "content/Nice3point.Revit.AddIn/Views/Nice3point.Revit.AddIn.1View.xaml.cs",
+      "length": 597,
+      "name": "Nice3point.Revit.AddIn.1View.xaml.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.ServiceDefaults/.template.config/dotnetcli.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 174,
+      "fullName": "content/Nice3point.Revit.ServiceDefaults/.template.config/dotnetcli.host.json",
+      "length": 279,
+      "name": "dotnetcli.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.ServiceDefaults/.template.config/ide.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 132,
+      "fullName": "content/Nice3point.Revit.ServiceDefaults/.template.config/ide.host.json",
+      "length": 173,
+      "name": "ide.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.ServiceDefaults/.template.config/template.json",
+      "@type": "PackageEntry",
+      "compressedLength": 738,
+      "fullName": "content/Nice3point.Revit.ServiceDefaults/.template.config/template.json",
+      "length": 2024,
+      "name": "template.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.ServiceDefaults/Diagnostics/AppDomainExceptionsHandler.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 704,
+      "fullName": "content/Nice3point.Revit.ServiceDefaults/Diagnostics/AppDomainExceptionsHandler.cs",
+      "length": 2373,
+      "name": "AppDomainExceptionsHandler.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.ServiceDefaults/Logging/LoggingRegistration.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 1010,
+      "fullName": "content/Nice3point.Revit.ServiceDefaults/Logging/LoggingRegistration.cs",
+      "length": 3660,
+      "name": "LoggingRegistration.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.ServiceDefaults/Nice3point.Revit.ServiceDefaults.1.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 501,
+      "fullName": "content/Nice3point.Revit.ServiceDefaults/Nice3point.Revit.ServiceDefaults.1.csproj",
+      "length": 1595,
+      "name": "Nice3point.Revit.ServiceDefaults.1.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Revit.ServiceDefaults/ServiceDefaultsRegistration.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 583,
+      "fullName": "content/Nice3point.Revit.ServiceDefaults/ServiceDefaultsRegistration.cs",
+      "length": 2120,
+      "name": "ServiceDefaultsRegistration.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Unit.Revit/.template.config/dotnetcli.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 103,
+      "fullName": "content/Nice3point.Unit.Revit/.template.config/dotnetcli.host.json",
+      "length": 118,
+      "name": "dotnetcli.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Unit.Revit/.template.config/ide.host.json",
+      "@type": "PackageEntry",
+      "compressedLength": 69,
+      "fullName": "content/Nice3point.Unit.Revit/.template.config/ide.host.json",
+      "length": 76,
+      "name": "ide.host.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Unit.Revit/.template.config/template.json",
+      "@type": "PackageEntry",
+      "compressedLength": 308,
+      "fullName": "content/Nice3point.Unit.Revit/.template.config/template.json",
+      "length": 577,
+      "name": "template.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Unit.Revit/Nice3point.Unit.Revit.1.csproj",
+      "@type": "PackageEntry",
+      "compressedLength": 391,
+      "fullName": "content/Nice3point.Unit.Revit/Nice3point.Unit.Revit.1.csproj",
+      "length": 994,
+      "name": "Nice3point.Unit.Revit.1.csproj"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#content/Nice3point.Unit.Revit/RevitTests.cs",
+      "@type": "PackageEntry",
+      "compressedLength": 381,
+      "fullName": "content/Nice3point.Unit.Revit/RevitTests.cs",
+      "length": 804,
+      "name": "RevitTests.cs"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#images/PackageIcon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 24244,
+      "fullName": "images/PackageIcon.png",
+      "length": 24234,
+      "name": "PackageIcon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12984,
+      "fullName": ".signature.p7s",
+      "length": 12984,
+      "name": ".signature.p7s"
+    }
+  ],
+  "packageTypes": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.16.03.44/nice3point.revit.templates.6.4.0.json#packagetypes/Template",
+      "@type": "PackageType",
+      "name": "Template"
+    }
+  ],
+  "tags": [
+    "autodesk",
+    "revit",
+    "api",
+    "templates",
+    "addin"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

@@ -1,0 +1,324 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "992582781",
+  "catalog:commitId": "437fb977-b93c-4df5-bc5f-306a10c3ee07",
+  "catalog:commitTimeStamp": "2026-12-04T15:57:01.4674608Z",
+  "copyright": "Copyright © 2026 992582781",
+  "created": "2026-12-04T15:39:56.01Z",
+  "description": "A ready-to-use distributed task scheduling library based on Quartz.NET.\n      Features: DAG task chains (parent-child relationships with OnSuccess/OnFailure/Always rules),\n      Redis distributed locks with watchdog renewal, Hangfire-style Enqueue,\n      multi-database support (SQL Server / MySQL / PostgreSQL / SQLite), embedded dashboard,\n      and RESTful API for task management.",
+  "iconFile": "icon.png",
+  "id": "QuartzNet.UI",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-04T15:56:36.443Z",
+  "licenseExpression": "LGPL-3.0-or-later",
+  "licenseUrl": "https://licenses.nuget.org/LGPL-3.0-or-later",
+  "listed": true,
+  "packageHash": "wEGj5IqDmaGCWJjoKMj78u2t/z5jytX8eTwetRlTn14jxD411ILvJ+Uubzc4COWAVpwMTn3M/7UHHzhH7/ulPw==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 457433,
+  "projectUrl": "https://gitee.com/992582781/Quartz.Net.UI",
+  "published": "2026-12-04T15:39:56.01Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "v3.1.3 - Argument filling for optional parameters\n      - FIX: DeserializeArguments returned an empty argument array whenever ArgumentsJson was\n      empty/[] regardless of the method signature, so a method whose parameters are all\n      optional could be resolved (v3.1.2 fallback) yet still fail at Invoke with a parameter\n      count mismatch. It now fills Type.Missing for every parameter beyond the supplied\n      arguments whenever the target method has parameters, letting MethodInfo.Invoke apply\n      the declared defaults. Parameterless methods still get an empty array.\n      - Verified on spc.environmentservice (QuartzRT, recreated from empty): exact-path cron\n      workers OK, and a hand-built legacy task (single optional Guid? parameter, no\n      ArgumentTypes in InvocationData, ArgumentsJson []) executes with ProcessResult=1.\n\n      v3.1.2 - Complete overload/legacy resolution fix\n      - FIX: the v3.1.1 exact-type lookup broke two legitimate shapes: (a) methods whose\n      parameters are all optional and are omitted at the call site (previously resolved by\n      name and filled with Type.Missing), and (b) legacy SYS_TASK rows written before\n      ArgumentTypes was persisted. InvokeAsync now falls back after the exact lookup:\n      candidate must accept the supplied argument count, prefix types must be assignable,\n      and any remaining parameters must be optional/defaulted. One candidate binds, more\n      than one raises a diagnostic message listing the overloads instead of the framework's\n      bare AmbiguousMatchException.\n      - Verified on spc.environmentservice (QuartzRT): exact-path cron workers execute\n      normally. The fallback itself is code-reviewed only; when it cannot pick a unique\n      overload it now throws a diagnostic that lists every candidate instead of the\n      framework's bare AmbiguousMatchException.\n\n      v3.1.1 - Fix AmbiguousMatchException when the target method has overloads\n      - FIX: ReflectionJob resolved parameterless invocations with GetMethod(name, flags),\n      which throws AmbiguousMatchException as soon as the target type has more than one\n      method with that name (e.g. ExecuteAsync() and ExecuteAsync(CancellationToken),\n      the common ABP background-worker shape). Resolution now always passes the parameter\n      type list — Type.EmptyTypes for a no-arg call — so the exact overload is bound.\n      The \"not found\" error message now reports the parameter count instead of being generic.\n      - Verified with spc.environmentservice: recurring worker jobs triggered by cron now\n      execute and write SYS_TASK_RECORD instead of failing every tick.\n\n      v3.1.0 - Async overloads on the scheduling API (non-breaking, additive only)\n      - ADDED: Expression<Func<Task>> and Expression<Func<T, Task>> overloads for the whole\n      registration surface: RecurringJob.AddOrUpdateAsync, BackgroundJob.EnqueueAsync,\n      BackgroundJob.ScheduleAsync, BackgroundJob.AddOrUpdateRecurringAsync (with and without the\n      retry parameters). Registering an async method in an async context no longer triggers\n      CS4014 and no longer needs \"#pragma warning disable CS4014\".\n      - The existing Expression<Action> / Expression<Action<T>> overloads are kept untouched;\n      overload resolution is unambiguous (probe-verified over 12 call shapes): a Task-returning\n      method binds to the Func overload, a void method binds to the Action overload. All new\n      overloads delegate to the same internal core (EnqueueCoreAsync / ScheduleCoreAsync /\n      AddOrUpdateCore), so serialized JobInvocation and execution semantics are unchanged —\n      ReflectionJob still awaits the returned Task and writes SYS_TASK_RECORD.\n      - FIX: CS0419 in the XML doc of RecurringJob (an ambiguous <see cref> after the new\n      overload); converted to plain text.\n      - Verified: builds clean on net7.0 + net8.0 (0 warnings, 0 errors) and a standalone\n      consumer project compiles all 12 call shapes with 0 warnings.\n\n      v3.0.0 - Dropped net6.0 target; raw SQL replaced with EF LINQ updates (breaking for net6 consumers)\n      - BREAKING: Target frameworks are now net7.0 + net8.0 only (net6.0 and its EF Core 6 package\n      set were removed). Consumers still on .NET 6 cannot install this version.\n      - FIX: PostgreSQL identifier case — SYS_TASK_EDGE claim / dispatch / release / delete and\n      SYS_TASK LastRunTime updates were raw SQL with unquoted PascalCase column names. Npgsql\n      creates quoted identifiers, and PostgreSQL folds unquoted ones to lowercase, so every one\n      of these statements failed with 42703 (column \"parentkey\" does not exist). They now use\n      EF ExecuteUpdate / ExecuteDelete, so each provider generates its own quoting; SqlDialect\n      (table-name quoting only) is removed.\n      - Verified on SQL Server 2022, MySQL 8.4 and PostgreSQL 17.11: DAG 25/25 + main flow 15/15.\n\n      v2.3.0 - Callback endpoint, scheduler readiness flag (non-breaking)\n      - ADDED: POST /api/task/record/{id}/callback — external callback endpoint that finalizes\n      callback-mode (RequiresCallback=1) records. Previously the library had no callback surface:\n      an HTTP-triggered task stayed Running with TaskEndTime=null, and if the callee never called\n      back, the watchdog flipped it to Failed after CallbackRecordTimeoutHours (24h) — a \"fake\n      failure\" long after the business had already finished. Hosts/callees can now POST\n      { success, text } to mark the record Success/Failed via ITaskRecordService.UpdateAsync;\n      only records still awaiting callback (Running + TaskEndTime=null) are accepted, so\n      finalized records cannot be rewritten and stale callbacks arriving after the watchdog\n      timeout are rejected\n      - ADDED: QuartzStartupHostedService.IsReady — a public static read-only readiness flag,\n      true once startup sync / orphan cleanup / DAG edge rebuild have all completed. Hosts can\n      now probe scheduler readiness directly (e.g. a /health endpoint returning 200/503)\n      instead of relying on internal IsStartupGatingActive; a new public member only, so\n      binary compatibility holds\n      - DOC: Clarified LockTimeoutSeconds semantics — it is no longer associated with any Redis\n      lock TTL (the removed distributed-lock path used its own fixed TTL); it now acts as the\n      zombie-claim threshold and the heartbeat interval denominator (heartbeat = value/3,\n      watchdog = value*2) across QuartzNetOptions / ReflectionJob / QuartzStartupHostedService\n\n      v2.2.1 - Retry-expiry grace period, dead-field cleanup, EnqueueJob lock removal (non-breaking)\n      - ADDED: Robust retry guard — RetryExpireSeconds as an absolute deadline for the whole retry\n      journey (not just per-attempt delay). New optional retryExpireSeconds parameter on all\n      EnqueueAsync / ScheduleAsync / ContinueWithAsync overloads (0 = no deadline), defaulted\n      from QuartzNetOptions.DefaultRetryExpireSeconds when omitted; the value flows into\n      JobInvocation and caps retries in ReflectionJob even when MaxRetryAttempts is unlimited\n      - REFAC: Dead-field cleanup — removed unused EnableDistributedLock / LockTimeoutSeconds from\n      JobInvocation and their copy logic in ReflectionJob's retry cloning; no behavioral change\n      (the fields were written but never read), so existing serialized records remain compatible\n      - FIX: MySQL boolean parsing regression — restored the custom QuartzMySqlDelegate that maps\n      the MySQL driver's string-typed '0'/'1' booleans to System.Boolean, eliminating\n      JobPersistenceException during job-state reads on MySQL-backed stores\n      - IMPROVE: EnqueueJob lock removal — the per-job Redis lock no longer gates execution.\n      Concurrency is already controlled by Quartz ([DisallowConcurrentExecution] + clustered\n      JobStore), so a Redis outage or busy lock no longer causes a silent dropped execution;\n      the lock key also never covered the \"same URL\" dedup scenario across different JobKeys\n\n      v2.2.0 - DAG edge persistence, cluster lock hardening, startup gating (non-breaking)\n      - FIX: DAG child-task duplication under concurrent triggers — ScheduleChildAsync now treats\n      ObjectAlreadyExistsException as \"already scheduled this round\" instead of an error, so a child\n      is never scheduled twice for the same parent execution; one-shot edges are consumed atomically\n      via conditional UPDATE (WHERE Consumed=0), eliminating the read-modify-write race across nodes\n      - FIX: EnqueueJob orphan jobs — the job now always removes itself from the scheduler in the\n      outermost finally (lock-acquisition failure, missing API URL, or exceptions no longer leave a\n      stale one-time job behind) and is marked [DisallowConcurrentExecution]\n      - FIX: Task update concurrency conflict — on Version-token mismatch the host now reloads the\n      latest row and re-applies the pending field changes before retrying, instead of discarding\n      the update or overwriting concurrently committed fields with a stale snapshot\n      - FIX: DAG edges persisted to database — ChainEdgeStore now backs in-memory edges with SYS_TASK_EDGE\n      rows, so registered child edges survive host restarts and are visible cluster-wide\n      - FIX: Startup sync made lock-free and idempotent — every node can sync SYS_TASK→Quartz jobs\n      concurrently (per-job CheckExists + AddJob), removing the single-instance startup lock;\n      leftover one-time Enqueue jobs are detected and optionally cleaned up (CleanupStaleOneTimeJobs)\n      - FIX: Redis outage no longer blocks startup — AbortOnConnectFail defaults to false (Warning +\n      background reconnect); set RedisAbortOnConnectFail=true for fail-fast deployments\n      - IMPROVE: RedisLock rewritten (SET NX/lua release) with watchdog renewal using 1/3-TTL interval,\n      token-matched release, IsHeld health flag, and stale-lock takeover safety\n      - IMPROVE: QuartzNetRuntime startup gate — dashboard now returns 503 + Retry-After while the\n      hosted service is initializing; hosts can probe IsStartingUp/IsStartupCompleted for readiness\n      - ADDED: QuartzNetOptions refinements — TimeZoneId (per-cron scheduler timezone), Execution.TimeoutSeconds\n      (separated from LockTimeoutSeconds, no longer conflated with the Redis lock TTL),\n      ThreadCount, MisfireThresholdSeconds, CallbackRecordTimeoutHours, EdgeTtlHours,\n      RecordRetentionHours, EnqueueAllowlistOnly, CleanupStaleOneTimeJobs / StaleOneTimeJobMinutes,\n      RedisAbortOnConnectFail / RedisConnectTimeoutMs\n      - REFAC: Four-provider SQL init scripts upgraded to the current Quartz schema (new trigger-columns\n      EXECUTION_GROUP/MISFIRE_ORIG_FIRE_TIME/PREFERRED_NODE, widened ENTRY_ID, SIMPROP TIME_ZONE_ID,\n      standard QRTZ_* indexes); SQLite batch splitter now correctly handles CREATE TRIGGER blocks\n      - REFAC: Removed over-engineered helpers (LoggerExtensions, MapToExtensions) and miscellaneous\n      magic-string references; continued Chinese documentation pass across the library\n\n      v2.1.0 - Centralized constants, entity naming cleanup (non-breaking)\n      - ADDED: JobConstants static class — single source of truth for all cross-layer string literals\n      (RequestTypeReflection \"REFLECTION\", base JobDataMap keys, DAG chain keys, HTTP body injection keys,\n      HTTP task JobDataMap keys), eliminating silent-failure risks from typo'd keys\n      - REFAC: Replaced all scattered magic strings in ReflectionJob / HttpJob / EnqueueJob / BackgroundJob /\n      RecurringJob / RecurringJobHelper / ContinuationEngine / QuartzExtension / QuartzStartupHostedService\n      with JobConstants references (writer and reader sides now share the same constant)\n      - REFAC: Renamed SYS_TASK_RECORD entity properties to PascalCase for consistency with SYS_TASK:\n      TASK_ID -> TaskId, PROCESS_RESULT -> ProcessResult, PROCESS_RESULT_TEXT -> ProcessResultText,\n      TASKSTARTTIME -> TaskStartTime, TASKENDTIME -> TaskEndTime\n      - NOTE: Legacy database column names are preserved via HasColumnName in AppDbContext,\n      so NO database migration is required for existing deployments\n\n      v2.0.0 - DAG ContinuationRule enum replaces magic strings (breaking change)\n      - BREAKING: ContinueWithAsync signature changed from string rule to ContinuationRule enum\n      Old: await BackgroundJob.ContinueWithAsync(parentId, () => ..., \"OnSuccess\")\n      New: await BackgroundJob.ContinueWithAsync(parentId, () => ..., ContinuationRule.OnSuccess)\n      Available values: OnSuccess (1), OnFailure (2), Always (3)\n      - ADDED: ContinuationRule enum and ContinuationRuleParser utility for type-safe DAG rules\n      - ADDED: ShortTypeName and FullMethodName computed properties on JobInvocation (eliminates 7+ duplicate string operations)\n      - REFAC: GroupName constants unified in ReflectionJob — single source of truth for \"Recurring\"/\"Enqueue\"/\"Schedule\" (eliminates 4+ duplicate definitions)\n      - FIX: Orphan cleanup on startup now correctly skips one-time tasks (Enqueue/Schedule groups)\n      - FIX: ScheduleRetryAsync logger resolved via DI instead of fragile reflection\n\n      v1.0.2 - Unified cron validation, retry enhancements and code review fixes\n      - FIX: Unified cron expression validation entry point - all paths now use CronValidator.IsValidExpression()\n      - FIX: ReflectionJob.ScheduleRetryAsync logger retrieval replaced fragile reflection with a proper ILogger parameter\n      - FIX: isRetry flag declared before use, added [RETRY] log marker and Retry={IsRetry} in execution logs for better traceability\n      - FIX: Added XML doc clarifying LockTimeoutSeconds dual-mode semantics (Redis lock TTL vs hard execution timeout)\n      - IMPROVE: Added retry-related unit tests validating retry parameter serialization and default values\n      - IMPROVE: Added RetryWithCounter helper for repeatable retry end-to-end verification\n      - IMPROVE: Full code review across all business paths (Dashboard/Models/Jobs/Infrastructure/Data/Services)\n\n      v1.0.1 - Bug fixes and improvements\n      - FIX: HttpJob Redis dependency made optional (supports single-instance deployment without Redis)\n      - FIX: QuartzStartupHostedService startup lock Redis dependency made optional\n      - FIX: ContinuationEngine empty catch block now logs deserialization errors\n      - FIX: ReflectionJob uses CancellationToken.None when updating records after timeout (prevents silent record loss)\n      - FIX: Test project strong naming with InternalsVisibleTo\n      - FIX: NSubstitute mock parameter matching for RedisLock tests\n      - IMPROVE: Comprehensive test coverage for core components (ChainEdgeStore, EvaluateRule, ConvertArgument, etc.)\n      - IMPROVE: Detailed documentation (data-execution-path.md and data-execution-path-detailed.md)\n      - IMPROVE: Full code review and bug fixes across the entire class library\n\n      v1.0.0 - Initial release\n      - Cron-based scheduling with standard cron expressions\n      - DAG task chains (parent-child relationships with OnSuccess/OnFailure/Always rules)\n      - Redis distributed locks with watchdog auto-renewal\n      - Hangfire-style Enqueue and RecurringJob API\n      - Multi-database support (SQL Server / MySQL / PostgreSQL / SQLite)\n      - Embedded dashboard for task management\n      - RESTful API for CRUD + Pause/Resume/Trigger/Replay\n      - Snowflake ID generation\n      - Auto table creation on startup",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#repository",
+    "commit": "26ea3d73e4a49a8ca4604cbf01ffee916a9f2c68",
+    "type": "git",
+    "url": "https://gitee.com/992582781/Quartz.Net.UI"
+  },
+  "verbatimVersion": "3.1.3",
+  "version": "3.1.3",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/microsoft.entityframeworkcore",
+          "@type": "PackageDependency",
+          "id": "Microsoft.EntityFrameworkCore",
+          "range": "[7.0.20, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/microsoft.entityframeworkcore.sqlserver",
+          "@type": "PackageDependency",
+          "id": "Microsoft.EntityFrameworkCore.SqlServer",
+          "range": "[7.0.20, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/microsoft.entityframeworkcore.sqlite",
+          "@type": "PackageDependency",
+          "id": "Microsoft.EntityFrameworkCore.Sqlite",
+          "range": "[7.0.20, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/microsoft.extensions.http",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Extensions.Http",
+          "range": "[7.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/newtonsoft.json",
+          "@type": "PackageDependency",
+          "id": "Newtonsoft.Json",
+          "range": "[13.0.3, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/npgsql.entityframeworkcore.postgresql",
+          "@type": "PackageDependency",
+          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
+          "range": "[7.0.18, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/pomelo.entityframeworkcore.mysql",
+          "@type": "PackageDependency",
+          "id": "Pomelo.EntityFrameworkCore.MySql",
+          "range": "[7.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/quartz",
+          "@type": "PackageDependency",
+          "id": "Quartz",
+          "range": "[3.13.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/quartz.extensions.hosting",
+          "@type": "PackageDependency",
+          "id": "Quartz.Extensions.Hosting",
+          "range": "[3.13.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/quartz.serialization.json",
+          "@type": "PackageDependency",
+          "id": "Quartz.Serialization.Json",
+          "range": "[3.13.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/stackexchange.redis",
+          "@type": "PackageDependency",
+          "id": "StackExchange.Redis",
+          "range": "[3.1.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net7.0/yitter.idgenerator",
+          "@type": "PackageDependency",
+          "id": "Yitter.IdGenerator",
+          "range": "[1.0.14, )"
+        }
+      ],
+      "targetFramework": "net7.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/microsoft.entityframeworkcore",
+          "@type": "PackageDependency",
+          "id": "Microsoft.EntityFrameworkCore",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/microsoft.entityframeworkcore.sqlserver",
+          "@type": "PackageDependency",
+          "id": "Microsoft.EntityFrameworkCore.SqlServer",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/microsoft.entityframeworkcore.sqlite",
+          "@type": "PackageDependency",
+          "id": "Microsoft.EntityFrameworkCore.Sqlite",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/microsoft.extensions.http",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Extensions.Http",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/newtonsoft.json",
+          "@type": "PackageDependency",
+          "id": "Newtonsoft.Json",
+          "range": "[13.0.3, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/npgsql.entityframeworkcore.postgresql",
+          "@type": "PackageDependency",
+          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/pomelo.entityframeworkcore.mysql",
+          "@type": "PackageDependency",
+          "id": "Pomelo.EntityFrameworkCore.MySql",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/quartz",
+          "@type": "PackageDependency",
+          "id": "Quartz",
+          "range": "[3.13.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/quartz.extensions.hosting",
+          "@type": "PackageDependency",
+          "id": "Quartz.Extensions.Hosting",
+          "range": "[3.13.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/quartz.serialization.json",
+          "@type": "PackageDependency",
+          "id": "Quartz.Serialization.Json",
+          "range": "[3.13.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/stackexchange.redis",
+          "@type": "PackageDependency",
+          "id": "StackExchange.Redis",
+          "range": "[3.1.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#dependencygroup/net8.0/yitter.idgenerator",
+          "@type": "PackageDependency",
+          "id": "Yitter.IdGenerator",
+          "range": "[1.0.14, )"
+        }
+      ],
+      "targetFramework": "net8.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#QuartzNet.UI.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 7216,
+      "fullName": "QuartzNet.UI.nuspec",
+      "length": 19864,
+      "name": "QuartzNet.UI.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#lib/net7.0/Quartz.Net.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 162169,
+      "fullName": "lib/net7.0/Quartz.Net.dll",
+      "length": 500736,
+      "name": "Quartz.Net.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#lib/net7.0/Quartz.Net.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 32849,
+      "fullName": "lib/net7.0/Quartz.Net.xml",
+      "length": 140123,
+      "name": "Quartz.Net.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#lib/net8.0/Quartz.Net.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 161930,
+      "fullName": "lib/net8.0/Quartz.Net.dll",
+      "length": 500224,
+      "name": "Quartz.Net.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#lib/net8.0/Quartz.Net.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 32849,
+      "fullName": "lib/net8.0/Quartz.Net.xml",
+      "length": 140123,
+      "name": "Quartz.Net.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 20901,
+      "fullName": "README.md",
+      "length": 54955,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#icon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 23976,
+      "fullName": "icon.png",
+      "length": 24569,
+      "name": "icon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.04.15.57.01/quartznet.ui.3.1.3.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12983,
+      "fullName": ".signature.p7s",
+      "length": 12983,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "quartz.net.ui",
+    "quartz",
+    "quartz.net",
+    "scheduler",
+    "task-scheduler",
+    "distributed",
+    "redis",
+    "hangfire",
+    "job",
+    "background-job",
+    "cron",
+    "dag",
+    "task-chain"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

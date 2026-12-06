@@ -1,0 +1,196 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Zyntal.com",
+  "catalog:commitId": "b40d2326-6c3e-42f8-8e89-f8cb8351d1e5",
+  "catalog:commitTimeStamp": "2026-12-06T00:48:17.9888343Z",
+  "copyright": "Copyright © 2026 Zyntal.com",
+  "created": "2026-12-06T00:45:02.277Z",
+  "description": "SQLite provider for CodeLogic.Data (Microsoft.Data.Sqlite).",
+  "id": "CodeLogic.Data.Sqlite",
+  "isPrerelease": true,
+  "lastEdited": "2026-12-06T00:48:15.74Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "Ea2/ETnBNGwGnx+shPaq9Ke8TIqqugEx7rLWOmWdfVRNMMwD4Y1/Q7qZyHf2b/9kiMrGaERO1VdAiEOUmHoJEA==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 67913,
+  "projectUrl": "https://github.com/zyntal-com/CodeLogic.Libs",
+  "published": "2026-12-06T00:45:02.277Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "# Changelog\n\n## 5.0 follow-up fixes\n\n### Fixed\n\n- **A NOT NULL Guid column added by schema sync gives existing rows the empty Guid.** The implicit default was an empty text, which could not be read back as a Guid (`FormatException` on every row that existed before). Columns already added this way need their rows updated to a 16-byte value by hand.\n\n## 5.0 correctness update\n\n### Fixed\n\n- **A captured decimal compares as a number.** Decimals were bound as text, which is larger than every number when compared with a computed value or an aggregate: `Where(p => p.Price * p.Stock > limit)` and `Having(g => g.Sum(...) > min)` never matched. A decimal is now bound as INTEGER or REAL when that keeps its value exactly; columns with an explicit native type keep the text binding.\n- **`.Date` and `SqlFn.BucketUtc` compare with a bound date.** `Where(o => o.CreatedAt.Date == day)` never matched, because `date()` gives `2026-12-04` and the parameter is `2026-12-04 00:00:00`.\n- Decimal division is fractional even when both stored values are whole numbers (SQLite stores 7.00 as the integer 7).\n- **Restoring a parent table no longer deletes or nulls the rows that reference it** (see CodeLogic.Data).\n- **A table rebuild keeps the `AUTOINCREMENT` high-water mark,** so the id of a deleted row is not handed out again. Backups record it too.\n- **`readOnly` and `createFile` apply to a file named in the connection string.** `connectionString: \"Data Source=app.db\"` with `readOnly: true` opened read-write. `readOnly: true` always wins; otherwise a `Mode` written in the connection string wins; otherwise `createFile` decides.\n- `journalMode: Truncate` and `Memory` are set on every connection (they do not outlive the connection that set them, so later pooled connections ran in the default mode).\n\n- **Schema sync works again for an indexed column with `[SqliteColumn(Collation = ...)]`** (regression in 5.0.125). An index inherits its column's collation, and introspection took that for a hand-written collated index, hid it from the model and then refused to create it: every sync after the first returned `data.unsupported`. Only an index whose own definition contains `COLLATE` is treated as native now.\n\n## 5.0 schema and diagnostics update\n\n### Added\n\n- `SqlFn.FullText.Match(column, terms)` works on FTS5 virtual tables (`MATCH`, terms bound as a parameter). Create the virtual table in a migration; schema sync does not manage virtual tables.\n\n### Changed\n\n- **Table rebuilds keep native schema objects.** CHECK constraints, generated columns, collation clauses, triggers and partial, expression and collated indexes are read from the live catalog and recreated when schema sync or a migration rebuilds a table; before, a rebuild dropped them. A rename or drop of a column they depend on returns `data.unsupported`: make that change in an explicit migration.\n- **Breaking for direct DDL generator use:** `Ddl.Generate` and `SqliteDdlGenerator.Rebuild` need a `TableSchema` that came from introspection for changes that rebuild the table (alter or drop column, add or drop foreign key) and throw `SqlRenderException` otherwise. Schema sync and `IMigrationContext.ApplyAsync` read the table themselves.\n- **Error details carry the SQLite error code instead of the driver message.** `includeSensitiveErrorDetails: true` on the connection adds the raw driver text.\n- After an operation that may change session state (raw `PRAGMA`, several statements, `CREATE TEMP ...`, `WithConnectionAsync`), the pooled connections are retired, so temporary objects and attached databases do not reach the next user. Ordinary queries keep the pooled fast path.\n- Unique indexes with covering columns keep their declared key (see CodeLogic.Data). Existing widened indexes are replaced at Additive or Full sync.\n\n### Performance\n\n- Reading a table's schema takes one catalog query less.\n\n### Fixed\n\n- An in-memory database given as `Data Source=:memory:` in the connection string stays alive between opens, also with pooling disabled.\n- The journal mode is applied reliably, also when a pooled connection was initialized by another data source, and is not set on read-only connections.\n- An invalid database path is a validation error instead of an exception; the parent directory is also created with default options.\n- Introspection resolves a `REFERENCES table` without columns to the referenced primary key, finds tables case-insensitively and reads only the main database's catalog.\n\n## 5.0 maintenance update\n\n### Fixed\n\n- Preserve columns, indexes and foreign keys that the schema sync plan leaves pending when an approved change rebuilds the table.\n\n## 5.0 (2026-11-10)\n\n### Added\n\n- New package: the SQLite provider for CodeLogic.Data (CL.Data), built on Microsoft.Data.Sqlite. Part of the CL.Data\n  database framework that replaces CL.SQLite in the CodeLogic 5 line. Targets .NET 11 and CodeLogic 5.\n- File snapshots through VACUUM INTO.\n\n### Changed\n\n- `Microsoft.Data.Sqlite` 11.0.0 (the released version; the previews used RC3).\n\n- **Connection pragmas once per pooled connection (behaviour change):** `foreign_keys`, `synchronous` and `busy_timeout` are applied when a pooled native connection is new, not on every open, which cost about 3 µs and 1 KB per command. A key lookup takes 10.4 µs and 2.5 KB instead of 14.4 µs and 3.9 KB (raw ADO.NET: 7.7 µs, 1.7 KB). A connection that may have changed them gets them again at its next open: after raw SQL that is not one plain query, DML or DDL statement (a `PRAGMA`, `ATTACH`, several statements), after `WithConnectionAsync`, after a schema sync and after an interrupted command. Two databases on one file keep their own settings. With `pooling: false` every open applies them. The `cl.data.session.resets` metric counts the marked connections.\n\n### Fixed\n\n- The schema introspector always reads the primary.\n\n### Documentation\n\n- The README says when the pragmas apply: busy timeout, foreign keys and synchronous mode once per pooled native connection (and again after anything that may have changed them), WAL once per database file.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#repository",
+    "commit": "1fa18d12b2a1df5a1f158bcf79e3b7733c07e3f7",
+    "type": "git",
+    "url": "https://github.com/zyntal-com/CodeLogic.Libs"
+  },
+  "verbatimVersion": "5.0.130-preview+1fa18d1",
+  "version": "5.0.130-preview+1fa18d1",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#dependencygroup/net11.0/codelogic.data",
+          "@type": "PackageDependency",
+          "id": "CodeLogic.Data",
+          "range": "[5.0.130-preview, 6.0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#dependencygroup/net11.0/codelogic",
+          "@type": "PackageDependency",
+          "id": "CodeLogic",
+          "range": "[5.0.37, 6.0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#dependencygroup/net11.0/microsoft.data.sqlite",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Data.Sqlite",
+          "range": "[11.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#dependencygroup/net11.0/sqlitepclraw.bundle_e_sqlite3",
+          "@type": "PackageDependency",
+          "id": "SQLitePCLRaw.bundle_e_sqlite3",
+          "range": "[3.0.5, )"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#lib/net11.0/CL.Data.Sqlite.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 39575,
+      "fullName": "lib/net11.0/CL.Data.Sqlite.dll",
+      "length": 86016,
+      "name": "CL.Data.Sqlite.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#lib/net11.0/CL.Data.Sqlite.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 5061,
+      "fullName": "lib/net11.0/CL.Data.Sqlite.xml",
+      "length": 33057,
+      "name": "CL.Data.Sqlite.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#package/services/",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "package/services/",
+      "length": 0,
+      "name": ""
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#package/services/metadata/",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "package/services/metadata/",
+      "length": 0,
+      "name": ""
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#CHANGELOG.md",
+      "@type": "PackageEntry",
+      "compressedLength": 2761,
+      "fullName": "CHANGELOG.md",
+      "length": 6091,
+      "name": "CHANGELOG.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#CodeLogic.Data.Sqlite.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3322,
+      "fullName": "CodeLogic.Data.Sqlite.nuspec",
+      "length": 7423,
+      "name": "CodeLogic.Data.Sqlite.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#LICENSE",
+      "@type": "PackageEntry",
+      "compressedLength": 639,
+      "fullName": "LICENSE",
+      "length": 1067,
+      "name": "LICENSE"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 1561,
+      "fullName": "README.md",
+      "length": 3163,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.00.48.17/codelogic.data.sqlite.5.0.130-preview.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12984,
+      "fullName": ".signature.p7s",
+      "length": 12984,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "database",
+    "orm",
+    "sqlite",
+    "embedded",
+    "codelogic"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

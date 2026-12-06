@@ -1,0 +1,146 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Pixnop",
+  "catalog:commitId": "ef2f94f0-8873-4a10-a3bf-b400b13d7727",
+  "catalog:commitTimeStamp": "2026-12-05T19:52:48.4242519Z",
+  "copyright": "Copyright (c) Pixnop",
+  "created": "2026-12-05T19:47:04.813Z",
+  "description": "The harness-side mod assembly Atlas stages into the game's mod folder at runtime.",
+  "iconFile": "nuget-icon.png",
+  "id": "Pixnop.Atlas.Bridge",
+  "isPrerelease": true,
+  "lastEdited": "2026-12-05T19:52:31.057Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "zjuZ5qZc7gBQsPV83AtH34IpphMHbDT1B6lfiY+4wUsX6xRa97lQYf1M3hDL8S7SPzCeKiyWoBkNrtlBv3Rb7Q==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 39425,
+  "projectUrl": "https://github.com/Pixnop/Atlas",
+  "published": "2026-12-05T19:47:04.813Z",
+  "readmeFile": "nuget-readme.md",
+  "releaseNotes": "The second release candidate of 0.17.0, from the Chart, Manifold, Nimbus and Pulse suites' reports\non rc.1, and the start of tracking Vintage Story 1.23 pre-releases (tracked, not supported until\n1.23.0: the supported range stays 1.21.0 to 1.22.7). No public type or member changes. One\nbehaviour is stricter (a token prefix in another case fails the boot), a second is new (a staged\nmod that the 1.23 loader disables for its side fails the boot), and the package now switches off an\nanalyzer hint rc.1 brought.\n\n### Added\n\n- **Atlas is tracked against Vintage Story 1.23.0-pre.2.** All but one engine test, the staging\n  scenarios and the samples pass there with the build made against the 1.22 API. The engine\n  touchpoints that changed in 1.23 (the dummy client's network queues, particle decoding, schematic\n  placement, entity position reads, the world generation seed and the signal that the server's\n  assets build is done) are resolved at run time, so there is no separate build for 1.23.\n- **A boot fails with an `AtlasSetupException` when a mod Atlas staged is absent from the mod list\n  because its declared side excludes the server.** The exception names the mod. The side is read\n  from `modinfo.json` (folder or zip) or from the `ModInfo` attribute of a dll, without loading\n  anything. The check runs on every game version; in practice it fires on 1.23 and later, where the\n  loader disables such a mod without an error, while 1.21 and 1.22 still load it and boot normally.\n- **CI: pre-release legs.** The weekly compatibility sweep has its own pre-release job, which runs\n  the engine suite and the samples on the pinned 1.23 pre-release (bumped by hand) from one build\n  made against the release API, then builds the solution against the pre-release. Pull requests\n  also build against it in a job that is not required. These legs are advisory: they never fail the\n  sweep and never block the pull request, and a missing pre-release verdict is reported in the log\n  and the step summary.\n- **CI: the `setup-vintage-story` action picks the download channel from the version.** A version\n  containing `-pre` or `-rc` is fetched from `gamefiles/pre/`, any other from `gamefiles/stable/`.\n  The `-pre` location is verified; the `-rc` one is not yet.\n\n### Changed\n\n- **The xUnit1033 hint is switched off by the package.** Since rc.1 `AtlasScenarioBase` implements\n  `IClassFixture<AtlasClassLifetime>`, so the xUnit analyzer suggested a constructor argument on\n  every scenario class, one that does not apply. `Pixnop.Atlas.XUnit` now ships\n  `Atlas.XUnit.globalconfig` (severity none for xUnit1033) in `build` and `buildTransitive`, and\n  its targets add it to the compilation of every project that references the package, directly or\n  through another project. The rule is off for the whole project, so a test class of your own\n  that takes a class fixture loses the hint too. The file sets `global_level = -100`, below the\n  default, so a `.editorconfig` of your own, or a `.globalconfig` at the default level, that sets\n  `dotnet_diagnostic.xUnit1033.severity` wins: that is how to turn the hint back on. The\n  `.editorconfig` line the rc.1 notes suggested is no longer needed.\n- **`WorldOptions.Seed` and `[AtlasWorld(Seed)]` are the world generation seed.** Identical seeds\n  still give identical terrain. On 1.23 the engine's `World.Seed`, which feeds the calendar, the\n  weather and client randomness, is random per world, as on a real 1.23 server, and Atlas reads the\n  configured seed from `SeedWorldgen` there. A mod that seeds its own generation from\n  `WorldManager.Seed` gets a different value per world on 1.23 and has to read `SeedWorldgen` to\n  stay deterministic. Before 1.23 both are the same number.\n\n### Fixed\n\n- **A data file token prefix in another case fails the boot.** A seeded file that holds\n  `{{ATLAS:port:web}}` or `{{Atlas:port:web}}` now fails with an `AtlasSetupException` naming the\n  file and the text and saying the prefix must be lowercase, where rc.1 copied it as it was and a\n  mod that falls back to a default port on a value it cannot parse ran on a port the scenario never\n  asked for. Only `{{atlas:port:NAME}}` is a token. A file that is not UTF-8 and holds the prefix\n  in any case fails as not UTF-8, as the lowercase prefix already did in rc.1. The byte scan of a\n  large binary stays cheap: it looks for the two braces with a vectorized search and compares the\n  rest only where they are found (256 MB of ordinary bytes in about 40 ms). A misspelt word\n  (`{{atlsa:`) cannot be told from ordinary `{{word:` text and is still copied as it is.\n\n### Documentation\n\n- `Required` and `Count` count only the entries logged before the world was ready (`Tick` null):\n  an entry a background loop logs later is not counted, so a `Required` rule on a warning that may\n  come late fails the boot on the runs where it does. Leave `Required` and `Count` off such a rule\n  and look for the entry in `World.BootDiagnostics` instead.\n- `DataFilePort`: the port is free when drawn, not reserved. Two processes can in principle draw\n  the same number (about one immediate repeat in 5000 draws on Linux), and the mod binds it a few\n  seconds later, so a scenario that needs an address that refuses connections should not rely on\n  it staying free. `World` is null in a scenario class's constructor, so code that needs the port\n  opens lazily, for example `private int Port => World.DataFilePort(\"pulse\");`.\n- `ChunkSends.WasSentMapChunk(cx, cz)` is keyed by overworld column: a dimension column the\n  overworld's streaming already served reads `true`, so a test of a dimension's map chunks needs a\n  column the overworld never streamed. The record is a set: a chunk sent again is not observable\n  as a second send.\n- Right after `dotnet test` returns, the test host may still be deleting the last scratch folders\n  for a few seconds (1 to 3 seen in the Chart suite, gone once the test host exits): a script that\n  counts them should wait for the test host to exit, or retry.\n- `JoinPlayer` throws `AtlasSetupException`, not `ArgumentException`, for a name already joined;\n  the docs of both overloads say so.\n- The `[Atlas] game` line goes to stderr and is information; `[assembly:\n  AtlasRequireCompiledGameVersion]` is the guard. In a `dotnet test` run the line is in the TRX\n  output and in the console with `--logger \"console;verbosity=normal\"`; a plain `dotnet test`\n  console does not show it, `atlas run --parallel` shows a worker's stderr only when the worker\n  crashes, fails or times out, and `atlas run` prints it without `--parallel`.\n- One engine test still fails on 1.23.0-pre.2: the boat dismount. The 1.23 boat seat exits 0.9\n  blocks forward of the seat and can refuse to unmount, so `ITestPlayer.Dismount()` can return\n  false there and a player lands farther from the boat than before. The XML doc of `Dismount()`\n  and the README say so.\n- On 1.23 the player data files (`playerdata`, `playergroups`, `playersbanned`,\n  `playerswhitelisted`) are read as strict JSON, so data files seeded through `[AtlasDataFiles]`\n  must be valid JSON: a file that does not parse stops the server. The loader also ignores entries\n  in a mod folder whose name starts with a dot.\n- The README has a \"Vintage Story 1.23\" subsection and a 1.23.0-pre.2 row in the compatibility\n  table (pre-release, tracked).",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#repository",
+    "commit": "b210fa79c87ad6896deadf6d26f32133674072b0",
+    "type": "git",
+    "url": "https://github.com/Pixnop/Atlas"
+  },
+  "verbatimVersion": "0.17.0-rc.2",
+  "version": "0.17.0-rc.2",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net10.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#Pixnop.Atlas.Bridge.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3816,
+      "fullName": "Pixnop.Atlas.Bridge.nuspec",
+      "length": 8291,
+      "name": "Pixnop.Atlas.Bridge.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#nuget-icon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 12035,
+      "fullName": "nuget-icon.png",
+      "length": 12030,
+      "name": "nuget-icon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#nuget-readme.md",
+      "@type": "PackageEntry",
+      "compressedLength": 2453,
+      "fullName": "nuget-readme.md",
+      "length": 5258,
+      "name": "nuget-readme.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#lib/net10.0/AtlasBridge.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 3765,
+      "fullName": "lib/net10.0/AtlasBridge.dll",
+      "length": 8704,
+      "name": "AtlasBridge.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#lib/net10.0/AtlasBridge.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 2335,
+      "fullName": "lib/net10.0/AtlasBridge.xml",
+      "length": 9083,
+      "name": "AtlasBridge.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.05.19.52.48/pixnop.atlas.bridge.0.17.0-rc.2.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12980,
+      "fullName": ".signature.p7s",
+      "length": 12980,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "vintagestory",
+    "vsmod",
+    "testing",
+    "xunit"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

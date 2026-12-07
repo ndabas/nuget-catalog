@@ -1,0 +1,191 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Meadowlark Software",
+  "catalog:commitId": "9b1e9269-b124-4d37-a532-793e9c1f2e4d",
+  "catalog:commitTimeStamp": "2026-12-07T05:56:58.3978589Z",
+  "copyright": "Copyright (c) 2026 Meadowlark Software",
+  "created": "2026-12-07T05:53:15.637Z",
+  "description": "Postgres for EF Core the same way in every service: context registration, a migration job that also keeps a least-privilege application role in step, Serializable work that is retried when it collides, a job lock, a transactional outbox, keyset paging, a readiness check, shared data protection keys, and sessions kept on the server.",
+  "iconFile": "icon.png",
+  "id": "Meadowlark.Foundation.Persistence.Postgres",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-07T05:56:34.26Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "HK5C45P+n9Ykf3ezDgAMZoT6NVRZ3EO8LKiiOhj/U44j8S2gMFtCz4uIW5elpT/u6e4CiDz1n/ivQJXbZapaDg==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 89408,
+  "projectUrl": "https://github.com/Meadowlark-Software/foundation",
+  "published": "2026-12-07T05:53:15.637Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "- **Changed** `AddPostgresDataProtection` and `AddPostgresDataProtectionKeys` moved to\n  `PostgresDataProtectionHostApplicationBuilderExtensions`, in the same namespace, so a call compiles as it is; code\n  built against 0.2 is rebuilt.\n- **Added** `IHostApplicationBuilder` forms of `AddPostgresMigration<TContext>`, `AddPostgresServices`,\n  `AddOutbox<TContext>` and `AddOutboxEvent<TContext, TEvent, THandler>`, which return the builder, so a composition\n  root registers everything on the builder, beside `AddPostgresContext` and `AddPostgresMigrationJob`. The\n  `IServiceCollection` forms stay, for library code.\n- **Changed** `PostgresContext.SnakeCaseNames` is on by default, so a context's tables, columns, keys and indexes get\n  snake_case names unless it is turned off.\n- **Changed** When `PostgresContext.HistorySchema` is null, a context's migrations history table goes in the schema\n  its model's `HasDefaultSchema` sets, so each context keeps its own history without saying so. Before, EF left the\n  table unqualified, so Postgres put it in the first schema of the search path, usually `public`, and every context of\n  the database shared it. A model with no default schema still leaves it unqualified.\n- **Upgrading** Keep an already migrated database as it is. A context that did not set `SnakeCaseNames` sets\n  `SnakeCaseNames = false`, or its next migration renames every table, column, key and index. A context whose model\n  calls `HasDefaultSchema` and that did not set `HistorySchema` sets `HistorySchema = \"public\"`, or whichever schema\n  `SELECT table_schema FROM information_schema.tables WHERE table_name = '__EFMigrationsHistory'` gives, or the\n  migration job, finding no history, applies every migration again. A context that set `SnakeCaseNames = true` and\n  `HistorySchema` to its model's default schema, as a repository made by the template does, may drop both.\n- **Changed** In the build that writes an API's OpenAPI document, which `ApiDocumentBuild.IsRunning` from\n  `Meadowlark.Foundation.Hosting` tells, nothing connects to a database: `AddPostgresContext` needs no connection\n  string and uses none that is set, and adds no readiness check; `AddPostgresDataProtection` keeps the keys in memory and\n  does not call `SharedDataProtection.Protect`; `AddPostgresJobLock` needs no connection string and adds no lock; and\n  the sessions' sweeper, like every scheduled job, does not run. Before, that build needed a placeholder connection\n  string, and read the keys from, and took the sweeper's lock on, whatever database it named.\n- **Upgrading** A service that kept that build off the database itself, such as with a placeholder connection string,\n  an in-memory key store or `Jobs:session-sweeper:Enabled=false` set only under `GetDocument.Insider`, can drop it.\n\n- **Changed** A service no longer makes data protection keys, and the migration job's application role may only read\n  a migrated schema's `data_protection_keys` table. Whoever could write as the application, such as through SQL\n  injection or with the role's password, could add a key they knew, which ASP.NET accepts even when\n  `ProtectKeysWith…` encrypts its own, and forge sessions with it, or rewrite or delete every key.\n- **Added** `builder.AddPostgresDataProtectionKeys<TContext>()`, for the migration host: after migrating, the job\n  stores data protection keys for a year ahead, each taking over two days before the one before it expires, through\n  `Meadowlark.Foundation.DataProtection`. Given `importFrom`, the store the keys were kept in before, such as ASP.NET's\n  Redis store, it first copies its keys and revocations into the table, as they are, so what they protected stays\n  readable.\n- **Changed** `AddPostgresDataProtection` and `AddPostgresDataProtectionKeys` take a `SharedDataProtection`, in place of\n  the `protect` callback, with an `ApplicationName` that several services, such as an API and a worker, can share.\n- **Upgrading** Replace `AddPostgresDataProtection<TContext>(protect)` with\n  `AddPostgresDataProtection<TContext>(new SharedDataProtection { Protect = protect })`. In the migration host, call\n  `AddPostgresDataProtectionKeys` with the same context and `SharedDataProtection`, and run the job at least once a\n  year. A service with no key that has not expired cannot protect anything until the job has run. A service that set\n  its own application discriminator sets `ApplicationName` to it instead, or it can no longer read what it protected.\n- **Fixed** The migration job also fails, naming `Persistence:ApplicationRole:Name`, when that role owns, or is a\n  member of the owner of, a table, view, sequence or function in a migrated schema, or is a member of\n  `pg_read_all_data`, `pg_write_all_data`, `pg_read_server_files`, `pg_write_server_files`,\n  `pg_execute_server_program`, `pg_signal_backend`, `pg_monitor`, `pg_checkpoint` or `pg_create_subscription`. It set\n  such a role's password and kept those rights, so the services ran with them.\n- **Upgrading** If the migration job now fails naming `Persistence:ApplicationRole:Name`, give the objects the error\n  names to the role the migrations connect as, or take the predefined roles it names from the application role.\n- **Changed** `AddPostgresDataProtection` and `AddPostgresSessions` stop the host from starting, with an\n  `OptionsValidationException` naming `HasDataProtectionKeys()` or `HasSessions()` and the context, when the context's\n  model lacks it. Before, the first read of the key ring or the first sign-in failed, with an error naming an internal\n  type.\n- **Changed** `AddPostgresMigrationJob` fails when `Persistence:ApplicationRole:Name` is set without\n  `Persistence:ApplicationRole:Password`, as it already did for the password without the name. Before, the job only\n  logged a warning and skipped the grants, so the tables the latest migrations added stayed closed to the role.\n- **Upgrading** If the migration host now fails naming `Persistence:ApplicationRole:Password`, set the password where\n  the name is set, or remove the name where no role is wanted, such as in tests.\n- **Changed** Depends on `Meadowlark.Foundation.Hosting` 0.3.0.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#repository",
+    "commit": "a7a45b218e17bd60efbeef4682fc1fb3d5a82f60f5ae2752c067e517d1cb49ae",
+    "type": "git",
+    "url": "https://github.com/Meadowlark-Software/foundation"
+  },
+  "verbatimVersion": "0.3.0",
+  "version": "0.3.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#dependencygroup/net11.0/meadowlark.foundation.dataprotection",
+          "@type": "PackageDependency",
+          "id": "Meadowlark.Foundation.DataProtection",
+          "range": "[0.1.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#dependencygroup/net11.0/meadowlark.foundation.hosting",
+          "@type": "PackageDependency",
+          "id": "Meadowlark.Foundation.Hosting",
+          "range": "[0.3.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#dependencygroup/net11.0/efcore.namingconventions",
+          "@type": "PackageDependency",
+          "id": "EFCore.NamingConventions",
+          "range": "[11.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#dependencygroup/net11.0/npgsql.entityframeworkcore.postgresql",
+          "@type": "PackageDependency",
+          "id": "Npgsql.EntityFrameworkCore.PostgreSQL",
+          "range": "[11.0.0, )"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#Meadowlark.Foundation.Persistence.Postgres.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3153,
+      "fullName": "Meadowlark.Foundation.Persistence.Postgres.nuspec",
+      "length": 8110,
+      "name": "Meadowlark.Foundation.Persistence.Postgres.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#CHANGELOG.md",
+      "@type": "PackageEntry",
+      "compressedLength": 3266,
+      "fullName": "CHANGELOG.md",
+      "length": 8777,
+      "name": "CHANGELOG.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 4669,
+      "fullName": "README.md",
+      "length": 11960,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#THIRD-PARTY-NOTICES.md",
+      "@type": "PackageEntry",
+      "compressedLength": 620,
+      "fullName": "THIRD-PARTY-NOTICES.md",
+      "length": 995,
+      "name": "THIRD-PARTY-NOTICES.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#icon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 4996,
+      "fullName": "icon.png",
+      "length": 4991,
+      "name": "icon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#lib/net11.0/Meadowlark.Foundation.Persistence.Postgres.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 46809,
+      "fullName": "lib/net11.0/Meadowlark.Foundation.Persistence.Postgres.dll",
+      "length": 124416,
+      "name": "Meadowlark.Foundation.Persistence.Postgres.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#lib/net11.0/Meadowlark.Foundation.Persistence.Postgres.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 10317,
+      "fullName": "lib/net11.0/Meadowlark.Foundation.Persistence.Postgres.xml",
+      "length": 62633,
+      "name": "Meadowlark.Foundation.Persistence.Postgres.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.07.05.56.58/meadowlark.foundation.persistence.postgres.0.3.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12993,
+      "fullName": ".signature.p7s",
+      "length": 12993,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "postgres",
+    "npgsql",
+    "entity-framework-core",
+    "migrations",
+    "outbox",
+    "paging",
+    "sessions"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

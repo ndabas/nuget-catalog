@@ -1,0 +1,191 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Zyntal.com",
+  "catalog:commitId": "958fddc6-7cad-4af8-ad90-9f4b4b2e0da6",
+  "catalog:commitTimeStamp": "2026-12-06T17:13:46.1534404Z",
+  "copyright": "Copyright © 2026 Zyntal.com",
+  "created": "2026-12-06T17:09:24.42Z",
+  "description": "PostgreSQL provider for CodeLogic.Data (Npgsql).",
+  "id": "CodeLogic.Data.PostgreSql",
+  "isPrerelease": true,
+  "lastEdited": "2026-12-06T17:13:18.04Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "Hbcz6UYgnmfBW5/BKCVXBd3LZh1iqclLAZZLxLyd583TEWFfLzUgATI4cLyGFEBK165Lmep/42bGHqqUXUad8Q==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 67820,
+  "projectUrl": "https://github.com/zyntal-com/CodeLogic.Libs",
+  "published": "2026-12-06T17:09:24.42Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "# Changelog\n\n## 5.0 audit fixes\n\n- Logical backup and restore detect row security policies and partial indexes before replacing a table.\n\n## 5.0 ORM and cluster recovery\n\n- A verified writer now reports `data.commit_unconfirmed` if PostgreSQL cancels the synchronous commit wait after committing locally. The report is cleared once returned, so later commands on the same session run normally, and a wrapped connection no longer throws `InvalidCastException`.\n- Added native writer authority and replica checkpoint probes for opt-in cluster routing.\n\n## 5.0 restore, transaction and paging fixes\n\n### Fixed\n\n- **Dropping a database clears only the pools connected to that database on that server.** The lookup matched the database name alone, so a database of the same name on another host lost its idle connections too, and `NpgsqlConnection.ClearAllPools()` cleared every other Npgsql pool in the process.\n- A native bulk copy (`COPY`) on a transaction that was already committed or rolled back is refused instead of running outside it (see CodeLogic.Data).\n\n## 5.0 correctness update\n\n### Fixed\n\n- **A discarded session really leaves the pool.** `NpgsqlConnection.ClearPool` does nothing for connections of an `NpgsqlDataSource`, so after a failed session reset the connection went back to the pool with its role, `search_path`, temporary tables, advisory locks or `LISTEN` registrations. The provider now clears the pool of the data source the connection came from; the listener and `DROP DATABASE` paths do the same.\n- **Date parts (`.Year`, `.Month`, `.Day`, `.Hour`, `.Minute`, `.Second`, `.DayOfWeek`) are UTC,** whatever the session's `TimeZone`. `.Date` is midnight UTC as a `timestamptz`, so it compares correctly with a bound date in any session time zone.\n- `Math.Round` works on `double precision` columns and rounds midpoints to even, as in .NET (see CodeLogic.Data).\n- **Tables with `jsonb`, `json`, `xml`, array, range, `inet`, `interval` or enum columns can be backed up and restored.** These values are written in PostgreSQL's text form and cast back to the column's type; before, `jsonb` failed with SQLSTATE 42804 and arrays were written as `System.Int32[]`.\n- **The replica probe reports a standby that lost its primary as broken.** A standby whose WAL receiver is down has replayed everything it received and showed a lag of 0. A standby that has replayed nothing since it started reports an unknown lag instead of 0.\n- A replica with its own `connectionString` connects to that server, not to the primary (see CodeLogic.Data).\n- Nested block comments are lexed as PostgreSQL does, so a statement hidden behind `/* /* */ ' */` no longer counts as session-neutral.\n\n### Added\n\n- `db.Postgres.ListenAsync(channel, handler, ct, onConnectionLost)`: the callback runs once when the listener's connection is lost (failover, restart, terminated backend), so the application can listen again. Before, the listener ended silently.\n\n## 5.0 schema and diagnostics update\n\n### Added\n\n- **Native arrays and ranges in LINQ:** `SqlFn.Array.Contains`, `ContainsAll`, `ContainedBy`, `Overlaps`, `Length` and `SqlFn.Range.Contains`, `ContainsRange`, `ContainedBy`, `Overlaps`, `Adjacent`, `IsEmpty`, plus the typed `PostgresRange.Lower` / `PostgresRange.Upper` for `NpgsqlRange<T>`, translate to PostgreSQL's array and range functions and operators. Captured arrays and ranges are bound parameters and work in compiled queries.\n\n### Changed\n\n- **Error details carry the SQLSTATE and the constraint name instead of the server message**, which can contain row values. `includeSensitiveErrorDetails: true` on the connection adds the raw driver text and turns on Npgsql's `Include Error Detail`.\n\n### Performance\n\n- Reading a table's schema takes one catalog round trip less.\n\n### Fixed\n\n- A translated `.Second` truncates fractional seconds instead of rounding them (59.7 seconds was 60).\n- Introspection recognizes tables without columns and no longer counts `INCLUDE` columns as part of the primary key.\n- Disposing a notification listener more than once, also concurrently, is safe. When `LISTEN` or `UNLISTEN` fails, the pool is cleared so that no other caller gets a session that still listens.\n\n## 5.0 dependency refresh\n\n- Upgrade Npgsql from 10.0.3 to 11.0.0. Npgsql 11 removes multiplexing. Legacy `postgreSql.multiplexing` and connection-string multiplexing settings are accepted for configuration compatibility and are ignored. Existing connections use regular pooling.\n\n## 5.0 maintenance update\n\n### Fixed\n\n- Advance identity sequences transactionally after bulk copy with `KeepIdentity`. The database role needs permission to alter a sequence when it must advance.\n- Follow PostgreSQL's NULL ordering when seeking a cursor page.\n\n## 5.0 (2026-11-10)\n\n### Changed\n\n- **No reset on every close (behaviour change):** the pool runs with Npgsql's `No Reset On Close`, and CL.Data resets a connection before it returns to the pool only when it may carry session state: a `ROLLBACK`, then the statements Npgsql uses when it has prepared statements (`CLOSE ALL`, `SET SESSION AUTHORIZATION DEFAULT`, `RESET ALL`, `UNLISTEN *`, `pg_advisory_unlock_all()`, `DISCARD SEQUENCES`, `DISCARD TEMP`), so auto-prepared statements stay valid. A CL.Data lookup by key against PostgreSQL 18 in Docker Desktop: 639 µs → 550 µs (8.3 KB → 4.8 KB with the lean execution changes).\n- `ListenAsync`'s listener runs `UNLISTEN *` before its connection goes back to the pool.\n\n### Added\n\n- `PostgreSqlOptions.ConnectionReset` (`WhenDirty` default, `Always`, `Never`; overrides `No Reset On Close` in the connection string; ignored with multiplexing) and `PostgreSqlDataProvider.MayChangeSession` (PostgreSQL lexing; `@` is an operator, not a variable).\n\n- New package: the PostgreSQL provider for CodeLogic.Data (CL.Data), built on Npgsql. Part of the CL.Data database\n  framework that replaces CL.PostgreSQL in the CodeLogic 5 line. Targets .NET 11 and CodeLogic 5.\n- Restores move identity sequences past the restored values (setval).\n\n### Fixed\n\n- **Objects in `pg_temp` count as session state:** `CREATE TABLE pg_temp.x (...)` creates a temporary table without the `TEMP` keyword; with `connectionReset: \"WhenDirty\"` its connection went back to the pool without a reset.\n\n- `NotifyAsync` (`pg_notify`) and `VacuumAnalyzeAsync` run on the primary as a side effect (`SqlIntent.SideEffect`). Before, they went through the read path: a notification could be sent on a replica (where it fails) or sent twice after a transient error.\n- The schema introspector always reads the primary.\n- `[PostgresTable]` hints are applied when a table is created: `Unlogged` gives `CREATE UNLOGGED TABLE`, `FillFactor` gives `WITH (fillfactor = n)`, `Tablespace` gives `TABLESPACE`. Before, they were ignored.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#repository",
+    "commit": "7986921359547a700f971a6ac4d10e259c8e3d1b",
+    "type": "git",
+    "url": "https://github.com/zyntal-com/CodeLogic.Libs"
+  },
+  "verbatimVersion": "5.0.133-preview+7986921",
+  "version": "5.0.133-preview+7986921",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#dependencygroup/net11.0/codelogic.data",
+          "@type": "PackageDependency",
+          "id": "CodeLogic.Data",
+          "range": "[5.0.133-preview, 6.0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#dependencygroup/net11.0/codelogic",
+          "@type": "PackageDependency",
+          "id": "CodeLogic",
+          "range": "[5.0.37, 6.0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#dependencygroup/net11.0/npgsql",
+          "@type": "PackageDependency",
+          "id": "Npgsql",
+          "range": "[11.0.0, )"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#lib/net11.0/CL.Data.PostgreSql.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 38943,
+      "fullName": "lib/net11.0/CL.Data.PostgreSql.dll",
+      "length": 88576,
+      "name": "CL.Data.PostgreSql.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#lib/net11.0/CL.Data.PostgreSql.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 4590,
+      "fullName": "lib/net11.0/CL.Data.PostgreSql.xml",
+      "length": 24683,
+      "name": "CL.Data.PostgreSql.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#package/services/",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "package/services/",
+      "length": 0,
+      "name": ""
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#package/services/metadata/",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "package/services/metadata/",
+      "length": 0,
+      "name": ""
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#CHANGELOG.md",
+      "@type": "PackageEntry",
+      "compressedLength": 3161,
+      "fullName": "CHANGELOG.md",
+      "length": 6786,
+      "name": "CHANGELOG.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#CodeLogic.Data.PostgreSql.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3699,
+      "fullName": "CodeLogic.Data.PostgreSql.nuspec",
+      "length": 7998,
+      "name": "CodeLogic.Data.PostgreSql.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#LICENSE",
+      "@type": "PackageEntry",
+      "compressedLength": 639,
+      "fullName": "LICENSE",
+      "length": 1067,
+      "name": "LICENSE"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 1769,
+      "fullName": "README.md",
+      "length": 3521,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.06.17.13.46/codelogic.data.postgresql.5.0.133-preview.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12984,
+      "fullName": ".signature.p7s",
+      "length": 12984,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "database",
+    "orm",
+    "postgresql",
+    "postgres",
+    "npgsql",
+    "codelogic"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

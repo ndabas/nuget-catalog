@@ -1,0 +1,266 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "bbff68ea-0b8b-4390-916a-1616d00c8e4e",
+  "catalog:commitTimeStamp": "2026-12-08T02:04:48.1088303Z",
+  "created": "2026-12-08T02:00:33.443Z",
+  "description": "The core of the SodaFlow bindable object model, which the C# and F# packages share. Install SodaFlow.Bindable.ObjectModel or SodaFlow.FSharp.Bindable.ObjectModel, and not this package.",
+  "iconFile": "SodaFlow.png",
+  "id": "SodaFlow.Bindable.ObjectModel.Core",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-08T02:04:24.51Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "NugWDYDKFVv4/LSH1AcAozmt/6RNmtNeDjNMNH+z1eXFwq62WUokRaOZCLFNU/0XQyABfR1USAVtLHhXI5m9Ow==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 171323,
+  "projectUrl": "https://github.com/MorseCode-Software/SodaFlow",
+  "published": "2026-12-08T02:00:33.443Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "5.0.0\n\nRequires SodaFlow.Core 6.x, which ships in the same release.\n\nUpgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each\nchange to make, for this package and the others.\n\nBREAKING: IOneWayToSourceBindableValue is gone, with the write-only value behind it. That value kept the last value\nthe view wrote and had no cell to correct it from. When the graph refused a write, the value went on holding what the\ngraph refused, and its equality test then dropped every retry of the same value, so the view was stuck until it wrote\nsomething else. The two-way value has no such state: it refreshes from its cell after every write, so a refused write\nleaves it showing what the graph holds. A value the view writes and also shows is a two-way value on a CellSink, or\non a Cell with a StreamSink for the edits. Something the view only sends is a bindable action whose CommandParameter\ncarries the value.\n\nBREAKING: ITwoWayBindableValue<T> derives from IReadableBindableValue<T> and IWritableBindableValue<T>, where it derived\nfrom IOneWayBindableValue<T>. A two-way value no longer converts to IOneWayBindableValue<T>, so code that gets that type\nknows that no binding writes the value. Code that passed a two-way value where an IOneWayBindableValue<T> was wanted\nchanges the target type to IReadableBindableValue<T>, which takes either kind.\n\nChanged: BindableCoreExtensionMethods is internal. It was public with no public member, so it reached the API reference\nas an empty page. SodaFlow.Bindable.ObjectModel and SodaFlow.FSharp.Bindable.ObjectModel reach it through\nInternalsVisibleTo, as before, and no code outside those packages could call it.\n\nFixed: with SynchronizationContextBindingScheduler, every transaction that posted to the binding thread ran the\ntransaction start hooks a second time. To send its batch of posts even when a transaction failed, the scheduler posted\nan empty action with a failure handler, and that action ran in a transaction of its own. An application with a\nTimerSystem therefore read the clock and sent Time a second time for each such transaction. The scheduler now asks the\ntransaction to send the batch if it fails, and posts nothing extra. What reaches the binding thread does not change.\nAfter a transaction that fails, the batch goes out after the failure handlers of other posted actions, where it went\nout among them.\n\nFixed: a one-way value, and the copy of a command's enablement that CanExecute answers from, no longer show a value from\na transaction that failed. The listener posted the value that it saw while the transaction ran, and a transaction that\nfailed after that point still sent its batch, so the screen showed a value that the cell never took. A refresh now asks\nhow the transaction ended and reads the cell when it did not commit. A bindable made in a transaction that fails takes\nits first value from its cell in the same way. A scheduler of your own that runs an action before the transaction ends\ngets the same answer, because the refresh then finds the outcome unknown and reads the cell, which waits for the\ntransaction.\n\nChanged: a bindable value and a command keep one refresh in the queue at a time, and each refresh reads the newest\nvalue. A one-way value posted one action for each update, and the binding thread announced each value in turn; a burst\nof updates that the binding thread drains together now announces once, with the last value, as a two-way value already\ndid. A command raises CanExecuteChanged once for a burst of changes of its enablement, for the last value, and not at\nall when the burst ends where CanExecute already stood. A refresh that a nested message loop runs inside the open\ntransaction of the newest update waits until that transaction releases its lock, whether it commits or fails, and then\nruns.\n\nFixed: a command no longer keeps a stale CanExecute when a nested message loop runs its refresh inside the transaction\nthat changed its enablement. The refresh read the cell inside that transaction, which gives the value from before the\nchange, and nothing posted again until the cell next changed. This took a scheduler of your own that hands each action\nto the binding thread as it arrives.\n\nFixed: a write to a two-way value, or a command's Execute, that a nested message loop delivers inside an open\ntransaction now reaches the graph when that transaction fails for a reason of its own. The send waited in the\ntransaction's queue of posted actions, which a failure discards. It now runs in a transaction of its own once the open\ntransaction releases its lock. An exception from it comes out of the code that opened the transaction, together with\nthat transaction's own exception when both throw.\n\nFixed: a command that is disposed after Execute but before its send runs no longer fires. That can happen only when\nExecute is called inside an open transaction, because the send then waits for the transaction to end. A two-way value\nalready dropped a write in the same position.\n\nFixed: with BindingScheduler.Immediate, a bindable value could stop refreshing for good, and a two-way value could stop\nskipping writes equal to what it shows. The scheduler put a post made inside a transaction into the queue of that\ntransaction, which a failure discarded, and a posted action that threw stopped the actions behind it. The scheduler\nnow runs a post made inside a transaction on the same thread once the transaction releases its lock, whether it\ncommitted or failed, and one post that throws does not stop the others. With no transaction open it runs a post at\nonce, and no longer inside a transaction that it opens for the purpose, which held the lock while a handler ran and\nrolled back what a handler sent if it then threw. IBindingScheduler.Post states the rule for any scheduler: run the\nposts of a transaction even when it fails.\n\nFixed: a two-way value no longer sends every write to the graph after a scheduler drops one of its refreshes. It\ncounted the refreshes in the queue, and its setter skipped a write equal to what it shows only while the count was\nzero, so a refresh that never ran kept the count above zero for the life of the value. The value now records how many\nrefreshes it had posted when its last refresh read the cell, and the next refresh puts the equality test back. A\nscheduler that drops the posts of a failed transaction breaks the contract on IBindingScheduler.Post. It now loses\nnothing that the next update does not bring back, except posts that are not refreshes, such as the notification that\na command sends when it is disposed.\n\nChanged: with BindingScheduler.Immediate, a chain of notifications whose handlers each send, write a two-way value, or\nexecute a command runs one notification after another, at one level, as a dispatcher runs its jobs. A post made while\nthe scheduler runs a handler on the same thread waits until that handler returns. So a notification in such a chain\narrives after the handler that caused it returns, where it arrived before the send in that handler returned. The\nnotification of a send outside a handler still arrives before that send returns. A chain of any length runs, and the\nstack does not grow. A handler in the chain that throws stops none after it, and the exception comes out of the call\nthat started the chain once the chain is done, with two or more together in an AggregateException; it came out of the\nsend in the handler.\n\nChanged: each path to the binding thread allocates less. SynchronizationContextBindingScheduler keeps the delegate that\nsends its batch, a one-way value and a command keep their newest value in a slot and post a delegate that they hold, a\ntwo-way value posts one held delegate for its refresh, and a write or an Execute with no transaction open runs at once,\nwith the value as the state of its post. Bytes for each change on .NET 10, 4.3.0 on SodaFlow.Core 5.0.0 against 5.0.0\non SodaFlow.Core 6.0.0, with the transaction that the send or the write opens:\n\n- through a scheduler that queues, a send delivered to a one-way value 904 to 544, to a two-way value 1,024 to 648, a\n  write to a two-way value 1,520 to 648, and a change of a command's enablement 880 to 520;\n- with BindingScheduler.Immediate, a send delivered to a one-way value 1,304 to 720, and a write to a two-way value\n  2,016 to 1,016;\n- through SynchronizationContextBindingScheduler, a send delivered to a one-way value 1,520 to 632.\n\nAdded: BindableWriteFailure, which a handler of failed writes receives. It carries the exception that the graph threw\nwhile a two-way value sent a write from the view, and the value that the view wrote. A two-way value from a factory that\nhas such a handler posts a call to it on the binding thread, after its refresh, in place of the exception. Without a\nhandler, nothing changes.\n\nAdded: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on\n.NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0\nbuild.\n\nAdded: the net8.0 build is marked as compatible with trimming and native AOT. The build of the package runs the trim,\nAOT, and single-file analyzers on it and fails on a report. The assembly carries the metadata IsTrimmable and\nIsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now trims this one too. The\nnet472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no such analyzers for them.\n\nAdded: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into\nthe source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its\nmetadata gives the URL of the repository.\n\nFixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as\nin [6.0.0, 7.0.0-0.0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1\nbefore 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now\ngives NU1608, as a restore of the next major itself does. The bound is a SemVer 2.0.0 version, thus the package needs\nNuGet 4.3.0 or later.\n\nEarlier versions: https://github.com/MorseCode-Software/SodaFlow/blob/main/src/Bindable/ObjectModel/SodaFlow.Core.Bindable.ObjectModel/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#repository",
+    "commit": "343cc436e1f271a91cfd745dc7b7933a2abb761f",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/SodaFlow"
+  },
+  "title": "SodaFlow Bindable Object Model Core for .NET",
+  "verbatimVersion": "5.0.0",
+  "version": "5.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/.netframework4.7.2/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/.netframework4.7.2/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/net6.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/net6.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/net8.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/net8.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/.netstandard2.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#dependencygroup/.netstandard2.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#SodaFlow.Bindable.ObjectModel.Core.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 4437,
+      "fullName": "SodaFlow.Bindable.ObjectModel.Core.nuspec",
+      "length": 12753,
+      "name": "SodaFlow.Bindable.ObjectModel.Core.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 298,
+      "fullName": "README.md",
+      "length": 651,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#SodaFlow.png",
+      "@type": "PackageEntry",
+      "compressedLength": 13741,
+      "fullName": "SodaFlow.png",
+      "length": 14813,
+      "name": "SodaFlow.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/net472/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 16971,
+      "fullName": "lib/net472/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "length": 29696,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/net472/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13377,
+      "fullName": "lib/net472/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "length": 75317,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/net6.0/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 22677,
+      "fullName": "lib/net6.0/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "length": 35328,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/net6.0/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13377,
+      "fullName": "lib/net6.0/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "length": 75317,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/net8.0/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 22635,
+      "fullName": "lib/net8.0/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "length": 34816,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/net8.0/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13377,
+      "fullName": "lib/net8.0/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "length": 75317,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/netstandard2.0/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20767,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.Bindable.ObjectModel.dll",
+      "length": 33280,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#lib/netstandard2.0/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13377,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.Bindable.ObjectModel.xml",
+      "length": 75317,
+      "name": "SodaFlow.Core.Bindable.ObjectModel.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.bindable.objectmodel.core.5.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12991,
+      "fullName": ".signature.p7s",
+      "length": 12991,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "frp",
+    "reactive",
+    "functional-reactive-programming",
+    "cell",
+    "stream"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

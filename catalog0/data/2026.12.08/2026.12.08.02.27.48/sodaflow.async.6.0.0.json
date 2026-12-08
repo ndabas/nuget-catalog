@@ -1,0 +1,314 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "3e0aeee4-9c1a-4e9f-a398-8dcda036659b",
+  "catalog:commitTimeStamp": "2026-12-08T02:27:48.5698729Z",
+  "created": "2026-12-08T02:23:28.993Z",
+  "description": "SodaFlow Async Extensions library for C#.",
+  "iconFile": "SodaFlow.png",
+  "id": "SodaFlow.Async",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-08T02:27:28.067Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "zqFrPkjXdZmGYLASgAgqh5QsFUPd5FY/1TIKKE77SBbo/c6QaZJkyyl342m8JlKUsWLnbVuImRK+tJa1UEy9yw==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 107024,
+  "projectUrl": "https://github.com/MorseCode-Software/SodaFlow",
+  "published": "2026-12-08T02:23:28.993Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "6.0.0\n\nRequires SodaFlow.Async.Core 6.x, SodaFlow 6.x, and SodaFlow.Functional 4.x, which ship in the same release.\n\nUpgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each\nchange to make, for this package and the others.\n\nBREAKING: MapAsync takes a required handleException, an Action<Exception> after errors. The pipeline gives it each\nexception that has no caller and that errors cannot take: a report of a failed delivery that throws as well, an item\nthat cannot be ended, and a bug in the pipeline. It must not throw; a throw from it ends the process, as a throw from\nthe handler of a timer system does. Before, those exceptions became unobserved task exceptions, or came out of an\nunrelated transaction. Every MapAsync call needs the new argument: a call without it stops compiling (CS1501).\n\nBREAKING, and the break is in SodaFlow.Async.Core 6.0.0, which this release takes: a custom strategy returns its next\nstate, where it changed its state in place. Admit and OnCanceled return an AsyncStrategyStep<TInput, TState>, with the\nstate for the next call and the items to start, and OnCompleted returns an AsyncStrategyResult<TInput, TState>, with the\nstate, the publish decision, and the items to start. AsyncStrategyResult<TInput> is gone, and its empty list is now\nAsyncToStart<TInput>.None. The pipeline keeps the state, and puts back the state from before a transaction that fails,\nso a strategy no longer has to allow for a state that a failed call changed. The state has to be a value that the\nstrategy replaces: one that changes an object in its state and returns the same object keeps that change after a\nfailure. AsyncConcurrencyStrategy<TState> and AsyncConcurrencyStrategy, the short base classes here, take the new\nsignatures with them. AsyncCompletion.MatchVoid now requires its two handlers, where it accepted null for an end to\nskip. The notes of SodaFlow.Async.Core have the reasoning.\n\nBREAKING, and the break is in SodaFlow.Async.Core 6.0.0: the Items of the status that MapAsync returns is a\nCell<AsyncItemsSnapshot<TInput>>, where it was a Cell<IReadOnlyList<AsyncItem<TInput>>>. The snapshot implements\nIReadOnlyList<AsyncItem<TInput>>, so code that reads the list compiles as it is, and code that names the type of the\ncell has to change. A foreach on a variable of the snapshot type allocates nothing. An update of the queue that no code\nreads no longer copies the list. The notes of SodaFlow.Async.Core have the details.\n\nBREAKING, through SodaFlow.Async.Core 6.0.0: AsyncMapBase is gone, so it is no longer a base class of every strategy. A\nstrategy compiles the same. Code that names AsyncMapBase names AsyncConcurrencyStrategyBase<TInput> in its place. That\npackage's notes have the details.\n\nFixed, through SodaFlow.Async.Core 6.0.0: a custom strategy that calls Cancel() on an item with the Queued status ends\nthat item. Before, the item stayed in Items with the Queued status, OnCanceled did not run for it, and the Task of its\nExecute call did not end before the disposal of the pipeline. A strategy can read the new IsCancelRequested of an item\nto ignore an item that it canceled.\n\nAdded: cancelMatchingComparer, an optional IEqualityComparer<TInput> as the last parameter of each MapAsync overload. It\ndecides which tracked operations a send of cancelMatching cancels, where before the pipeline always compared with\nEqualityComparer<TInput>.Default: StringComparer.OrdinalIgnoreCase for a query string, or a comparer on the key of a\nrequest record that also holds a time. With no comparer the pipeline uses the default, as before. The comparer runs in\nthe transaction of the send, and a throw from it fails that transaction and cancels nothing.\n\nAdded: MapAsyncDeliveryException, the exception that errors gets when a listener stops the delivery of an outcome. It\nderives from MapAsyncDeliveryExceptionBase in SodaFlow.Async.Core, and its UndeliveredError is a Maybe<Exception>: Some\nwith the error that was not delivered, when the outcome was the operation's exception or a Construct function's, and\nNone when it was a result. It has the usual exception constructors, so code that handles errors can make one in a test.\n\nAdded: MapAsyncEndNotRecordedException, the exception that the Execute task of an item fails with at once when the\npipeline cannot record the end of that item. A listener threw in both transactions of the end, so the item stays in\nItems until a retry of the end commits. It derives from MapAsyncEndNotRecordedExceptionBase in SodaFlow.Async.Core, and\nits Report is the MapAsyncDeliveryException that errors gets for the same failure, which is also its InnerException. A\ncaller can catch it by type to know that the item is still in Items; a MapAsyncDeliveryException alone means that the\npipeline ended the item. Its constructors take the report, so Report is never null.\n\nSodaFlow.Async.Core 6.0.0 brings SodaFlow.Core 6.0.0, whose SampleLazy and HoldLazy changed shape, and it has changes\nthat reach this package; its notes have the details of each:\n\n- An operation starts after the transaction that started it has released the transaction lock, so slow synchronous\n  work at the start of an operation no longer stalls every thread's transactions, and waiting there on another thread\n  that needs a transaction no longer deadlocks.\n- Canceling many items at once, with cancelAll or cancelMatching, no longer takes time that grows with the square of\n  their number.\n- A listener that throws while the pipeline delivers an outcome no longer loses the result silently, blames the\n  operation, or stops the pipeline. The item ends without delivering anything, errors gets a MapAsyncDeliveryException\n  that wraps the listener's exception, and the item's Execute task fails with that same exception.\n- A transaction that fails no longer cancels anything through cancelAll or cancelMatching. The cancel now runs once the\n  transaction that fired the stream has committed. An exception from a callback registered on an operation's token goes\n  to handleException, and no longer stops the rest of the items from being canceled.\n- Dispose inside an open transaction now cancels the tracked items when cancelOnDispose is set, whether that transaction\n  commits or fails, and Dispose inside a listener callback no longer throws. Before, such a disposal canceled nothing,\n  and the operations ran on; in a callback it also failed the transaction that called it.\n- An Execute in a transaction that fails cancels its Task and admits nothing, however the transaction fails. Before, a\n  throw from the body of the transaction still admitted the value, and so did a failure of a posted action that made the\n  call.\n- A transaction that fails no longer cancels the run in flight of a SwitchLatest pipeline, or loses its result. Cancel\n  on a tracked item, which is how a strategy cancels, now takes effect once the transaction that called it has\n  committed, and the state of SwitchLatest goes back when the transaction fails, as the state of every strategy now\n  does. An exception from a callback registered on the token of the replaced run goes to handleException, where a send\n  to the pipeline used to throw it.\n- The code that a cancellation runs, such as a callback on an operation's token and the cleanup after an await that it\n  completes, now runs with no transaction open, so it can send and can wait on another thread that needs a transaction.\n  Before, it ran holding the transaction lock, and for a disposal inside the disposal's listener callback, where a send\n  threw. The cancellation still takes effect at the same point: the tokens change once the lock is released.\n- A cancellation that commits while a finished operation waits to deliver its result now stops that result, as the\n  documentation says it does for an operation that ignores its token. Before, the result was published, and an Execute\n  task completed with it.\n- A callback on an operation's token that throws during a disposal no longer makes Dispose throw or leaves the other\n  items running, and a queued item no longer starts after such a disposal. The exception goes to handleException.\n- A custom strategy that names one item twice in a list of items to start, or names an item that is already running,\n  now gets an InvalidOperationException, as one that names an item the pipeline does not track already did, and nothing\n  in that list starts. Before, the item started again.\n\nNuGet resolves the lowest version a range allows, so a fresh install of SodaFlow.Async 5.1.0, the release before\nthis one, goes on resolving SodaFlow.Async.Core 5.0.1. Its range also stops below SodaFlow.Async.Core 6.0.0, so the\nchanges reach a consumer of this package only through this release.\n\nChanged, through SodaFlow.Async.Core 6.0.0: a custom strategy can keep an AsyncQueuedItem in its state, as the async\nguide tells it to, with a state such as Maybe<AsyncQueuedItem<Unit>>. The types that a strategy reads and returns are\npublic types of the SodaFlow.Async namespace now, where they were protected internal types nested in AsyncMapBase;\nbefore, a strategy outside SodaFlow.Async.Core could not name them in its state type. That package's notes have the\ndetails.\n\nFixed, through SodaFlow.Async.Core 6.0.0: an operation that calls Execute before its first await no longer hangs the\npipeline when such calls nest deep enough to reach the depth limit of the core, 32 levels. The item at that depth stayed\nRunning, and each operation above it waited for good. Past that depth, the pipeline now admits the value and ends the\nitem on the thread pool, so the inner operation starts on a thread of the pool. That package's notes have the details.\n\nFixed, through SodaFlow.Async.Core 6.0.0: an item whose end fails twice, because a listener throws on both attempts, no\nlonger stays Running for good. Errors gets the MapAsyncDeliveryException, and the pipeline tries the end again after\neach later transaction of the pipeline, so a failure that clears frees the item. Its Execute task fails at once with the\nnew MapAsyncEndNotRecordedException and never cancels, so the caller can see that the item stays in Items.\nhandleException gets at most three exceptions for one such end, and Dispose makes one last attempt. That package's notes\nhave the details.\n\nAdded: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on\n.NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0\nbuild.\n\nAdded: the net8.0 build is marked as compatible with trimming and native AOT. The build of the package runs the trim,\nAOT, and single-file analyzers on it and fails on a report. The assembly carries the metadata IsTrimmable and\nIsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now trims this one too. The\nnet472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no such analyzers for them.\n\nAdded: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into\nthe source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its\nmetadata gives the URL of the repository.\n\nFixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as\nin [6.0.0, 7.0.0-0.0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1\nbefore 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now\ngives NU1608, as a restore of the next major itself does. The bound is a SemVer 2.0.0 version, thus the package needs\nNuGet 4.3.0 or later.\n\nEarlier versions: https://github.com/MorseCode-Software/SodaFlow/blob/main/src/Async/CSharp/SodaFlow.Async/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#repository",
+    "commit": "343cc436e1f271a91cfd745dc7b7933a2abb761f",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/SodaFlow"
+  },
+  "title": "SodaFlow Async for C#",
+  "verbatimVersion": "6.0.0",
+  "version": "6.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netframework4.7.2/sodaflow.async.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Async.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netframework4.7.2/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.0.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netframework4.7.2/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netframework4.7.2/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net6.0/sodaflow.async.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Async.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net6.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.0.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net6.0/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net6.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net8.0/sodaflow.async.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Async.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net8.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.0.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net8.0/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/net8.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netstandard2.0/sodaflow.async.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Async.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netstandard2.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.0.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netstandard2.0/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#dependencygroup/.netstandard2.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#SodaFlow.Async.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 4932,
+      "fullName": "SodaFlow.Async.nuspec",
+      "length": 14921,
+      "name": "SodaFlow.Async.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 312,
+      "fullName": "README.md",
+      "length": 598,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#SodaFlow.png",
+      "@type": "PackageEntry",
+      "compressedLength": 13741,
+      "fullName": "SodaFlow.png",
+      "length": 14813,
+      "name": "SodaFlow.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/net472/SodaFlow.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 8485,
+      "fullName": "lib/net472/SodaFlow.Async.dll",
+      "length": 15872,
+      "name": "SodaFlow.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/net472/SodaFlow.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 5886,
+      "fullName": "lib/net472/SodaFlow.Async.xml",
+      "length": 33285,
+      "name": "SodaFlow.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/net6.0/SodaFlow.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 14039,
+      "fullName": "lib/net6.0/SodaFlow.Async.dll",
+      "length": 20992,
+      "name": "SodaFlow.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/net6.0/SodaFlow.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 5886,
+      "fullName": "lib/net6.0/SodaFlow.Async.xml",
+      "length": 33285,
+      "name": "SodaFlow.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/net8.0/SodaFlow.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 13984,
+      "fullName": "lib/net8.0/SodaFlow.Async.dll",
+      "length": 20992,
+      "name": "SodaFlow.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/net8.0/SodaFlow.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 5886,
+      "fullName": "lib/net8.0/SodaFlow.Async.xml",
+      "length": 33285,
+      "name": "SodaFlow.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/netstandard2.0/SodaFlow.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12136,
+      "fullName": "lib/netstandard2.0/SodaFlow.Async.dll",
+      "length": 19456,
+      "name": "SodaFlow.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#lib/netstandard2.0/SodaFlow.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 5886,
+      "fullName": "lib/netstandard2.0/SodaFlow.Async.xml",
+      "length": 33285,
+      "name": "SodaFlow.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.27.48/sodaflow.async.6.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12991,
+      "fullName": ".signature.p7s",
+      "length": 12991,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "frp",
+    "reactive",
+    "functional-reactive-programming",
+    "cell",
+    "stream"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

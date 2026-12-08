@@ -1,0 +1,266 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "bbff68ea-0b8b-4390-916a-1616d00c8e4e",
+  "catalog:commitTimeStamp": "2026-12-08T02:04:48.1088303Z",
+  "created": "2026-12-08T02:00:34.797Z",
+  "description": "The core of the SodaFlow async extensions, which the C# and F# packages share. Install SodaFlow.Async or SodaFlow.FSharp.Async, and not this package.",
+  "iconFile": "SodaFlow.png",
+  "id": "SodaFlow.Async.Core",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-08T02:04:11.397Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "fXJfxp0si0K8EPRr4cMw9cM5ZYCRQclYG21TJKMrHiALmYCTTQqbiLRLJXgmMVqM8UfT6ZA7KHVMTHk+svpdYg==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 315750,
+  "projectUrl": "https://github.com/MorseCode-Software/SodaFlow",
+  "published": "2026-12-08T02:00:34.797Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "6.0.0\n\nRequires SodaFlow.Core 6.x, which ships in the same release.\n\nThis package's API adds MapAsyncDeliveryExceptionBase, MapAsyncEndNotRecordedExceptionBase, AsyncItemsSnapshot<TInput>,\nand AsyncStrategyStep<TInput, TState>, changes what the methods of a custom strategy return and the type of the Items of\na status, moves the types that a strategy reads and returns out of AsyncMapBase, and removes that class, each described\nbelow. A consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy and HoldLazy changed shape.\n\nUpgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each\nchange to make, for this package and the others.\n\nBREAKING: a strategy returns its next state, where it changed its state in place. Admit and OnCanceled return an\nAsyncStrategyStep<TInput, TState>, which holds the state for the next call and the items to start, where each returned\nonly the list of items. OnCompleted returns an AsyncStrategyResult<TInput, TState>, which holds the state, the publish\ndecision, and the items to start, where it returned an AsyncStrategyResult<TInput>. That type is gone, and its empty\nlist, AsyncStrategyResult<TInput>.None, is now AsyncToStart<TInput>.None. CreateState still makes the state for one\nMapAsync call, and it is now the first state of that call and no longer the only one. Every custom strategy has to\nchange: return the state it was given where nothing changes, and a new value where something does.\n\nThe reason is what happens when a transaction fails. Each of the three methods runs in a transaction, and a listener can\nfail that transaction after the call. The pipeline's queue goes back, because it is a cell, but a state object that the\nstrategy had changed did not, so the two disagreed from then on. The SwitchLatest entry below is one case of it. The\npipeline now keeps the state that each call returns, discards it with the transaction when the transaction fails, and\ngives the next call the state from before. Two calls in one transaction still see each other: when a result feeds the\ninput stream, Admit gets the state that OnCompleted returned. All of this holds for a state that is a value. A strategy\nthat changes an object inside its state and returns the same object keeps that change after a failure, so make the state\nimmutable.\n\nTwo warnings in the documentation go away with it. A second call for the same end, after a listener fails the first,\ngets the state that the first call got, where it used to get a state that the first call had changed. And an Admit whose\ntransaction fails leaves nothing behind in the state. A strategy that only reads its arguments needs no handling for\neither. The cost is one small object for each call of a strategy method.\n\nBREAKING: AsyncMapStatus<TInput>.Items is a Cell<AsyncItemsSnapshot<TInput>>, where it was a\nCell<IReadOnlyList<AsyncItem<TInput>>>. AsyncItemsSnapshot<TInput> is a new type, and it implements\nIReadOnlyList<AsyncItem<TInput>>, so code that samples Items, or listens to it and reads the list, compiles as it is.\nCode that names the type of the cell has to change: a variable, field, or parameter of type\nCell<IReadOnlyList<AsyncItem<TInput>>> becomes Cell<AsyncItemsSnapshot<TInput>>, because a cell of one type does not\nconvert to a cell of another.\n\nThe reason is the cost of keeping Items current. Each update of the queue copied the whole list into a new array for\nItems, whether or not any code read it, so a pipeline that read only IsRunning paid for the copy too. A snapshot now\nmakes its array at the first read and keeps it for the reads after that, so an update that nothing reads copies nothing.\nWith the Queue strategy and 1,000 waiting items, an update and its cancel allocate 30,784 bytes where they allocated\n46,776, and filling such a queue allocates 6.5 MB where it allocated 10.5 MB, measured on .NET 10. A queue of a few\nitems sees no difference, and a first read costs about what the copy did.\n\nRead the snapshot through its own type where you can. A foreach on a variable of type AsyncItemsSnapshot<TInput> uses a\nstruct enumerator, allocates nothing, and goes through no interface. It costs close to what a foreach on an array costs,\nbut not the same. A loop over the index of the snapshot type allocates nothing either, but it costs more than that\nforeach, and more than such a loop over the old array did. A read through\nIReadOnlyList<AsyncItem<TInput>> gives the same items, but each call goes through the interface. On .NET 10, a second\nread of one snapshot that way costs more than a read of the old array did: a foreach allocates an enumerator, and a\nforeach or a loop over the index takes longer. A bad index throws ArgumentOutOfRangeException either way, as the old\narray did through IReadOnlyList.\n\nA snapshot that you keep after you read it holds only its items. One that you keep and never read also holds the\npipeline's own record of each item at that update, with the item's cancellation source, until you read it or let it go.\n\nAsyncCompletion.MatchVoid also changes while this surface is open: its two handlers are required, as the handlers of\nMatch are. It accepted null for an end with no handler, which let a strategy read one end and skip the other, and Match\nis the only path to the data so that a strategy cannot. Pass a handler that does nothing for an end to ignore on\npurpose.\n\nBREAKING: AsyncQueuedItem, AsyncToStart, AsyncTrackedItem, AsyncCompletion, AsyncStrategyStep, and AsyncStrategyResult,\nthe types that a strategy reads and returns, are public types of the SodaFlow.Async namespace, where they were protected\ninternal types nested in AsyncMapBase. A custom strategy in another assembly can now keep an item in its state, as the\ndocumentation of Admit and the async guide tell it to. The state type is a type argument of the base class of the\nstrategy, and a protected type cannot appear there, so a strategy over Maybe<AsyncQueuedItem<Unit>> failed with CS0122,\nand an F# strategy could not name the type in its base type at all. Only this package can make an item or a tracked\nitem, because their constructors stay internal. A strategy that names the types without a qualifier, as a subclass of\nAsyncMapBase could, compiles the same. One that wrote AsyncMapBase.AsyncQueuedItem<T>, or the same for another of the\ntypes, drops the AsyncMapBase qualifier.\n\nBREAKING: AsyncMapBase is gone. It was a public abstract class with no member that a consumer could use, and it was the\nbase class of AsyncConcurrencyStrategyBase<TInput>, and so of every strategy. AsyncConcurrencyStrategyBase<TInput> now\nderives from object, and its internal constructor still means that only this package can derive from it directly. A\nstrategy that derives from AsyncConcurrencyStrategy<TInput, TState> compiles the same. Code that names AsyncMapBase, for\nexample to test the type of a strategy, names AsyncConcurrencyStrategyBase<TInput> in its place.\n\nFixed: AsyncQueuedItem.Cancel() on an item with the Queued status ends the item, as its documentation said and as a\ncancellation stream does. The cancel only marked the item: it stayed in Items with the Queued status and in the list\nthat each method of the strategy gets, OnCanceled did not run for it, and the Task of its Execute call did not end\nbefore the disposal of the pipeline. A strategy that refused each value, the documented way, left one entry in the\nqueue for each one. Now the item ends in a transaction after the transaction of the cancel, and the Queued items that\none call of a strategy cancels go to one OnCanceled call. A cancel of a Queued item with no transaction open ends the\nitem in a transaction that the call opens. The Task of a refused Execute value now ends at the commit of that end,\nwhich is after the transaction of the admission.\n\nAdded: AsyncQueuedItem.IsCancelRequested, which is true when a cancellation holds the item: one that committed, or one\nthat the open transaction asked for. A strategy that reads the tracked items uses it to ignore an item that it\ncanceled, such as an item with the Running status whose operation did not stop yet.\n\nChanged: an operation now starts after the transaction that started it has released the transaction lock, on the same\nthread. Before, the code of an operation up to its first await ran inside that transaction, which holds the lock that\nevery thread needs to start a transaction. Slow synchronous work there stalled every thread's transactions for as long\nas it ran, and code there that waited on another thread which needed a transaction, such as a dispatcher call that\ntouches the graph, deadlocked. The documentation already said that an operation runs outside any transaction, and now\nall of it does.\n\nThe operation still starts inline, without a hop to the thread pool, and an operation that completes synchronously\nstill delivers its result. It starts only if the transaction got as far as before, so a transaction that fails earlier\nstill starts nothing. A call to Execute from the start of an operation now finds no transaction open and sends its\nvalue immediately, where it used to defer it.\n\nFixed: canceling many items at once cost time that grew with the square of their number. Each end found its item by\nsearching the whole queue, and the removal of the ends searched the list of ends again for every item, with a closure\nfor each. A cancelAll or cancelMatching on a long queue ends every item in it together, and with a Queue strategy and\n1,000 waiting items the cancellation alone took 1,850 us on .NET 10 and 5,151 us on .NET Framework 4.7.2. A search for\nmore than a few items now builds one dictionary or set and looks each item up in it, and a search for a few still reads\nthe queue directly and allocates nothing, so the same cancellation takes 271 us and 543 us. AsyncQueueBenchmarks in\nSodaFlow.Benchmarks measures it. Item ids are still Guids, so nothing about AsyncQueuedItem changes.\n\nFixed: with QueuePerGroup, a cancellation that ends many waiting items at once cost time that grew with the square of\nthe number of groups. For each canceled item, the strategy searched the queue again for a running item of its group and\nfor the next item to start, and it allocated a closure for each item. It now finds each group once and makes one pass\nover the queue, with a dictionary when the cancellation covers more than a few groups. With 1,000 groups, each running\none item with one more waiting, a cancelMatching of the 1,000 waiting items read the group of an item 501,500 times and\ntook 5.3 to 7.1 ms on .NET 10; it now reads 2,000 and takes 0.5 to 1.1 ms. Which items start does not change. A\ncancellation of a running item reaches the strategy on its own, and it still reads the group of each running item.\n\nEach value that MapAsync admits allocates less: 6,160 bytes where it allocated 6,736, measured on .NET 10 with an\noperation that returns a Task that has already completed, for the Parallel strategy and the Queue strategy alike. Four\ncosts go. The pipeline makes a linked cancellation source for the operation only when the strategy gives a token of its\nown, where it made one for every item. A start that has already completed gets no continuation to watch for a fault;\none that has not still does, so a fault still reaches handleException. An item starts from an action that runs when\nthe transaction that promoted it commits, where a posted action opened a transaction of its own for each start. And the\nqueue keeps one copy of each item, where it kept two. The time of an admission does not change.\n\nOne thing you can see follows from the first. When the strategy gives no token, which is so for each strategy in the\nlibrary, the operation gets the item's own token. An exception from a callback registered on that token now reaches\nhandleException in one AggregateException, where the linked source wrapped it in a second one. Flatten gives the same\nexceptions as before.\n\nFixed: a listener that threw while the pipeline delivered an outcome could lose the result, blame the operation, and\nstop the pipeline. A delivery is one transaction that sends the result or the error and edits the queue, but it also\ncompleted the Execute task and disposed the item's cancellation source, and a listener that threw failed the transaction\nwithout undoing either. The throw then reached the code that ran the operation, which took it for the operation's own\nfailure: it ended the item a second time and sent the listener's exception on errors. If a listener on errors threw as\nwell, the exception went unobserved, the item stayed Running for good, a Queue strategy never started the next item, and\nDispose threw ObjectDisposedException, because it canceled a source that the failed delivery had already disposed. The\ntask and the source now change only when the delivery commits. A delivery that fails runs again without delivering\nanything, so the item ends and the next item can start. The listener's exception then goes out on errors in a\ntransaction of its own, wrapped in a MapAsyncDeliveryException, so a handler can tell it from an operation's failure.\nThat type comes from the language package: SodaFlow.Async and SodaFlow.FSharp.Async each derive their own sealed\nMapAsyncDeliveryException from the new abstract MapAsyncDeliveryExceptionBase, whose constructors are internal so that\nonly they can, and give the pipeline a function that makes it. When the outcome that was not delivered was itself an\nexception, from the operation or from a Construct function, the report carries it in UndeliveredError, since neither\nerrors nor the Execute task received it. The Execute task of the item, if it has one, fails with the same\nMapAsyncDeliveryException. If that second attempt or that report throws too, both exceptions go together in an\nAggregateException to the handleException that MapAsync now takes; see the SodaFlow.Async and SodaFlow.FSharp.Async\nnotes. An operation that ends inside a transaction now has its outcome delivered once that transaction releases the\ntransaction lock, rather than among its posted actions, so a failed delivery no longer comes out of that transaction.\n\nFixed: a transaction that fails no longer cancels anything. The pipeline listens to cancelAll and cancelMatching, and\nits listener canceled the tokens of the matching items, and ended the queued ones, while the transaction that fired the\nstream was still open. When something later in that transaction threw, the graph went back to where it was, but the\noperations were already canceled and the queued items were already gone, although no cancellation had committed. The\nlistener now only selects the items, and the cancel runs as a posted action, which a transaction runs once it has\ncommitted and discards when it fails. Two things follow from running after the commit. An item that ends in the same\ntransaction as its cancellation, as when the cancellation stream is made from results, has had its cancellation source\ndisposed by then, and the cancel passes over it. And an exception from a callback registered on an operation's token no\nlonger fails the transaction that asked for the cancel, which has already committed: every selected item is still\ncanceled, and the exception goes to handleException. Before, that exception stopped the cancel at the first item whose\ncallback threw. For cancelMatching, the comparison of input values still runs in the transaction, so a throw from an\nEquals or GetHashCode of yours fails that transaction and cancels nothing.\n\nNot changed: disposal. A status disposed with cancelOnDispose cancels as it did before, without waiting for a commit,\nbecause a transaction that fails does not undo a disposal.\n\nFixed: a transaction that fails no longer cancels the run in flight of a SwitchLatest pipeline, or loses its result. A\nstrategy's Admit runs in the transaction of the input stream, and SwitchLatest did two things there that are outside the\ngraph: it canceled the run that the new value replaces, and it recorded the new value as its current run. When something\nlater in that transaction threw, the value was not admitted, but the old run had lost its token, and the strategy held a\nvalue that the pipeline did not. The old run then ended as one that a newer run had replaced, and nothing was published\nfor it, whether or not its operation honored the token. Two changes fix it. Cancel on a tracked item, which is how a\nstrategy cancels, now waits for the commit when a transaction is open, as the cancellation streams do above, and a\ntransaction that fails cancels nothing. That covers a custom strategy that cancels in Admit, OnCompleted, or OnCanceled.\nAnd the state of SwitchLatest goes back when the transaction fails, as the state of every strategy now does: see the\nBREAKING entry above.\n\nThree things follow from a cancel that waits. Inside the hook that asked for it, the item's token does not read as\ncanceled yet. An exception from a callback registered on that token goes to handleException, because the transaction has\ncommitted by then: before, a send to a SwitchLatest pipeline threw it, and the new value was not admitted. And the\npipeline now reads the token again when an operation is about to start, so an item canceled between its promotion and\nits start ends as canceled with no call to its operation. That keeps a strategy that cancels a value and starts it in\none call from running anything, as before, and it also stops a call that used to be made with a token already canceled:\na queued item that a cancellation stream ends in the same transaction that promotes it.\n\nChanged with it: the Task of an Execute value that a strategy refuses, or that arrives after a disposal, is canceled\nwhen the transaction of its admission commits, as every other answer of such a Task is given. It was canceled inside\nthat transaction, so a listener in the same transaction could find the Task complete before the commit. The outcome is\nthe same. Where that transaction fails, the release of the admission cancels the Task, as it already did for a value\nthat the strategy starts.\n\nAdded: MapAsyncImpl takes an optional cancelMatchingComparer, which the pipeline gives to the set it builds from each\nsend of cancelMatching, where it always used EqualityComparer<TInput>.Default. Null keeps that default. SodaFlow.Async\ngives it as the last parameter of each MapAsync overload, and SodaFlow.FSharp.Async as\nmapAsyncWithCancelMatchingComparer and mapAsyncWithInputConverterAndCancelMatchingComparer.\n\nChanged: an Execute in a transaction whose body throws now cancels its Task and admits nothing. Execute defers its value\ninto the post queue of the open transaction, with a release that cancels the Task. SodaFlow.Core 6.0.0 makes a throw\nfrom the body of a transaction fail that transaction, where it used to close it, so the post is discarded and the\nrelease runs, as they already did when a listener threw while the transaction propagated. The same now holds for an\nExecute inside a posted action whose own transaction fails, which the core used to let through. The 5.0.0 notes below\nsay that a throw from the body still admits the value; that describes 5.0.0.\n\nFixed: Dispose inside an open transaction now cancels, and Dispose inside a listener callback no longer throws. Dispose\nsends on a private trigger, a listener on it cancels the tracked items, and Dispose used to remove that listener, with\nthe two on the cancellation streams, as soon as it had sent. With no transaction open the send is a transaction of its\nown, so the listener ran first. Inside an open transaction the send waits for that transaction to close, and by then the\nlistener was gone: the pipeline was disposed, nothing was canceled, and its operations ran on with live tokens. A second\nDispose does nothing, so nothing could cancel them afterwards either. The listener now removes the three listeners\nitself when the trigger arrives, and then cancels. A transaction that fails before the trigger arrives discards the\nsend, so Dispose then sends the trigger again once that transaction has released its lock. Inside a listener callback,\nwhere a send is not allowed, Dispose used to throw InvalidOperationException and fail the transaction of whoever sent;\nit now sends nothing there and posts the trigger instead. The transaction runs the post after it commits and before it\nreleases its lock, so no transaction on another thread can end a running item first and have the strategy start a queued\none after the disposal. If that transaction fails, the trigger goes once it has released its lock, and there another\nthread can come first. A disposal therefore cancels whether the transaction it was called in commits or fails, because a\ntransaction that fails does not undo a disposal: at the close of that transaction where it can, and straight after it\notherwise. A status disposed without cancelOnDispose sends nothing and removes its listeners at once, as before.\n\nChanged: the pipeline no longer leaves an exception in a task that nobody observes. An exception that escaped the code\nthat runs an operation used to be thrown again in a continuation that nothing awaited, which made it an unobserved task\nexception, and that ends the process on .NET Framework when ThrowUnobservedTaskExceptions is on. Such an exception now\ngoes to handleException. A throw from handleException itself is sent to the thread pool, where it ends the process, as a\nthrow from the handler of a timer system does.\n\nA custom strategy can now be called twice for the same end, OnCompleted or OnCanceled: once in the delivery that failed\nand once when it runs again, whose publish decision is ignored. The first call's decision is discarded with its\ntransaction, but any change it made to the strategy's state stays. The built-in strategies decide from the queue and\ngive the right answer on the second call.\n\nFixed: a long queue of operations that complete synchronously no longer overflows the stack. An operation whose task is\nalready complete when it returns delivers its result at once, and with Queue, QueuePerGroup, or any strategy that starts\nthe next item when one ends, that delivery starts the next waiting item, whose operation completes and starts the one\nafter it. Each of those ran inside the call for the item before it, about ten stack frames an item, so releasing the\nfirst item of a long queue ended the process with a stack overflow, which no code can catch: 800 waiting items were\nenough on a main thread. The pipeline now runs those starts and deliveries one after another, in a loop on the same\nthread, so the stack stays the same depth however long the queue is. Each operation still starts inline, on the thread\nthat delivered the item before it, and the starts and the results come in the same order as before, also where one end\nstarts more than one item. Work that the code of an operation starts is not held back for the loop, so an operation that\ncalls Execute on another pipeline and waits for its task still gets the result.\n\nFixed: an operation that calls Execute before its first await no longer hangs the pipeline when such calls nest deep\nenough to reach the depth limit of the core, 32 levels. An operation starts after the release of the transaction that\nadmitted it, on the same thread, so each such call admits the next value one level deeper, and at 32 levels SodaFlow\nrefuses a new transaction on that thread. A chain of 31 calls reaches the limit where the innermost operation ends with\nno await, and a chain of 32 where it awaits first. The end of the item at that depth could not open its transaction, and\nneither could an Execute there, which threw DeferredChainLimitException into the operation. The item stayed Running, so\neach operation above it waited for good, and handleException got an AggregateException of two\nDeferredChainLimitExceptions whose text is about Transaction.Post. A Dispose at that depth marked the pipeline as\ndisposed and then threw, so a second call did nothing and the pipeline stayed live. The published 5.1.0 ran such a chain\n1,000 levels deep. At that depth, the pipeline now does the admission, the end of the item, or the disposal on the\nthread pool, where the depth starts again, so a chain of any depth finishes. Past the limit, the inner operation starts\non a thread of the pool and not on the thread of the call, and an operation that calls Execute with no end does not\nstop: it goes on, 32 levels at a time. On the pool, the end of an item goes ahead of every admission still waiting\nthere, in this pipeline or another, so an operation that calls Execute more than once without awaiting does not leave\nitems tracked behind new work. Below the limit, nothing changes, and a new transaction at the limit still throws for\neach other caller.\n\nFixed: an item whose end fails twice no longer stays in the pipeline for good, and its Execute task now ends. When a\nlistener throws while the pipeline delivers an outcome, the pipeline ends the item again in a new transaction that\npublishes nothing. When that second transaction failed too, for example because a listener on Items threw on each edit\nthat removed the item, both exceptions went to handleException in an AggregateException, and nothing more happened. The\nitem stayed in Items, IsRunning stayed true, an Execute task for the item never finished, errors got no report, and with\nQueue the items behind it never started. Nothing tried the end again after the cause went away. Now errors gets the\nreport as for any other delivery that fails. An Execute task fails at once with the new\nMapAsyncEndNotRecordedExceptionBase, whose inner exception is the report, whether or not the outcome was published. It\nnever cancels, so the caller can see that the item stays in Items. Each language package derives a sealed\nMapAsyncEndNotRecordedException from it, with a Report property of that package's MapAsyncDeliveryException type. Where\nthe second transaction commits, an Execute task still fails with the report where the outcome was published, and is\ncanceled where it was not. While the failure lasts, the item stays in Items, and the pipeline tries to end it again\nafter each later transaction of the pipeline: an admission, a cancellation, the end of another item, or Dispose. A retry\npublishes nothing and calls OnCompleted or OnCanceled again, so a failure that clears frees the item, and the strategy\ngoes on from there. handleException gets at most three exceptions for one such end: the first failure and the first two\nretries that fail. Dispose makes one last attempt and then drops the end.\n\nFixed: the code that a cancellation runs no longer runs with the transaction lock held. CancellationTokenSource.Cancel\nruns the callbacks registered on the token on the thread that calls it, and a callback that completes an await in an\noperation runs the rest of that operation there too, such as the cleanup in a catch for OperationCanceledException. The\npipeline called Cancel inside a transaction: for cancelAll, cancelMatching, and a strategy's Cancel, which is how\nSwitchLatest replaces its run, in the posted action that runs after the commit and before the lock is released, and for\na disposal with cancelOnDispose, inside the listener callback of the disposal. So that code ran holding the lock, and a\ntransaction on any other thread waited until it finished: a cleanup that waited on such a thread waited forever. Inside\nthe disposal's callback a send from it threw. The documentation already said that an operation runs outside any\ntransaction. The pipeline now records the cancellation at the same point as before, while the transaction still holds\nthe lock, and cancels the tokens once the transaction has released it, so that code runs with no transaction open on\nthe thread that canceled. The record is what the pipeline reads to decide that an item does not start and does not\npublish, so those guarantees keep the order they had. An operation that polls its token sees the cancellation a moment\nlater than before, after the commit rather than at it.\n\nFixed: a cancellation that committed while a finished operation waited for the lock no longer lets its result through.\nWhen an operation returned, the pipeline read its token to decide whether the item had been canceled, and then took the\nlock to deliver the result. A cancelAll, cancelMatching, or Dispose that committed on another thread between those two\nsteps canceled the token too late: the delivery went ahead and published the result, which broke the rule that a\ncancellation stops the result even of an operation that ignores its token. The same happened for an Execute task, which\ncompleted with the result instead of being canceled. The delivery now reads the record of the cancellation again once it\nholds the lock, so a cancellation that committed first always wins, and the item ends as canceled.\n\nFixed: a callback on an operation's token that throws during a disposal no longer stops the disposal. With\ncancelOnDispose, the disposal canceled the items one after another with nothing to catch a throw, so the first callback\nthat threw ended the loop, failed the transaction that disposed, and came out of Dispose. The items after it kept live\ntokens, and since the listener that cancels had already removed itself, nothing canceled them later: a queued item could\nthen start after the disposal, when the running item before it ended. cancelAll and cancelMatching already caught such a\nthrow. A disposal now records the cancellation of every item first, which keeps every queued item from starting, and\nthen cancels each token on its own, with the exceptions going together to handleException. Dispose no longer throws for\nthem.\n\nChanged: a strategy that names one item twice in a list of items to start, or names an item that is already running,\nnow gets an InvalidOperationException, as a strategy that names an item the pipeline does not track already did. Before,\nthe pipeline started such an item again. An asynchronous operation ran twice for one value, and a synchronous one ran\nonce, after which the second start found the item's cancellation source disposed and handleException got an\nObjectDisposedException. The pipeline now checks the whole list before it promotes or starts any item in it, so a list\nthat it refuses starts nothing. A list from Admit fails the transaction of the send that admitted the value, which\ndiscards the queue edit and the state that Admit returned, and the exception comes out of that send. A list from\nOnCompleted or OnCanceled has no caller to throw to: it fails the delivery, the second attempt asks the strategy again,\nand when that fails too, both exceptions go to handleException in an AggregateException and the item stays in Items\nuntil a later retry ends it.\nNaming a queued item that a cancellation holds is still allowed, and its start still ends it as canceled.\n\nAdded: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on\n.NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0\nbuild.\n\nAdded: the net8.0 build is marked as compatible with trimming and native AOT. The build of the package runs the trim,\nAOT, and single-file analyzers on it and fails on a report. The assembly carries the metadata IsTrimmable and\nIsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now trims this one too. The\nnet472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no such analyzers for them.\n\nAdded: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into\nthe source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its\nmetadata gives the URL of the repository.\n\nFixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as\nin [6.0.0, 7.0.0-0.0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1\nbefore 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now\ngives NU1608, as a restore of the next major itself does. The bound is a SemVer 2.0.0 version, thus the package needs\nNuGet 4.3.0 or later.\n\nEarlier versions: https://github.com/MorseCode-Software/SodaFlow/blob/main/src/Async/SodaFlow.Core.Async/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#repository",
+    "commit": "343cc436e1f271a91cfd745dc7b7933a2abb761f",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/SodaFlow"
+  },
+  "title": "SodaFlow Async Core for .NET",
+  "verbatimVersion": "6.0.0",
+  "version": "6.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/.netframework4.7.2/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/.netframework4.7.2/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/net6.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/net6.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/net8.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/net8.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/.netstandard2.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#dependencygroup/.netstandard2.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#SodaFlow.Async.Core.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 11292,
+      "fullName": "SodaFlow.Async.Core.nuspec",
+      "length": 35081,
+      "name": "SodaFlow.Async.Core.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 286,
+      "fullName": "README.md",
+      "length": 578,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#SodaFlow.png",
+      "@type": "PackageEntry",
+      "compressedLength": 13741,
+      "fullName": "SodaFlow.png",
+      "length": 14813,
+      "name": "SodaFlow.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/net472/SodaFlow.Core.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 43911,
+      "fullName": "lib/net472/SodaFlow.Core.Async.dll",
+      "length": 84480,
+      "name": "SodaFlow.Core.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/net472/SodaFlow.Core.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 20918,
+      "fullName": "lib/net472/SodaFlow.Core.Async.xml",
+      "length": 118518,
+      "name": "SodaFlow.Core.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/net6.0/SodaFlow.Core.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 49566,
+      "fullName": "lib/net6.0/SodaFlow.Core.Async.dll",
+      "length": 90624,
+      "name": "SodaFlow.Core.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/net6.0/SodaFlow.Core.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 20918,
+      "fullName": "lib/net6.0/SodaFlow.Core.Async.xml",
+      "length": 118518,
+      "name": "SodaFlow.Core.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/net8.0/SodaFlow.Core.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 49631,
+      "fullName": "lib/net8.0/SodaFlow.Core.Async.dll",
+      "length": 90112,
+      "name": "SodaFlow.Core.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/net8.0/SodaFlow.Core.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 20918,
+      "fullName": "lib/net8.0/SodaFlow.Core.Async.xml",
+      "length": 118518,
+      "name": "SodaFlow.Core.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/netstandard2.0/SodaFlow.Core.Async.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 47658,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.Async.dll",
+      "length": 88576,
+      "name": "SodaFlow.Core.Async.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#lib/netstandard2.0/SodaFlow.Core.Async.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 20918,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.Async.xml",
+      "length": 118518,
+      "name": "SodaFlow.Core.Async.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.04.48/sodaflow.async.core.6.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12991,
+      "fullName": ".signature.p7s",
+      "length": 12991,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "frp",
+    "reactive",
+    "functional-reactive-programming",
+    "cell",
+    "stream"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

@@ -1,0 +1,290 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "5d53042f-c5f0-4445-92eb-a420a8a2bb74",
+  "catalog:commitTimeStamp": "2026-12-08T02:07:17.1027994Z",
+  "created": "2026-12-08T02:02:35.297Z",
+  "description": "The core of the SodaFlow reactive collections, which the C# and F# packages share. Install SodaFlow.Collections or SodaFlow.FSharp.Collections, and not this package.",
+  "iconFile": "SodaFlow.png",
+  "id": "SodaFlow.Collections.Core",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-08T02:07:09.98Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "sQ14Uv8T+t56Ng6Hx6HIygvc16ZRUGq+HtFLx51aeK47XyssBtg3rMW2u+7VYJ43/dpdupG6Nun1+Qf58RuWVg==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 517267,
+  "projectUrl": "https://github.com/MorseCode-Software/SodaFlow",
+  "published": "2026-12-08T02:02:35.297Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "3.0.0\n\nRequires SodaFlow.Core 6.x, which ships in the same release.\n\nUpgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each\nchange to make, for this package and the others.\n\nThe major version is for that move: a consumer that moves to this version moves to that SodaFlow.Core, whose SampleLazy\nand HoldLazy changed shape. In that release, a per-key cell made during a transaction that then fails no longer keeps an\nitem from the snapshot the failure discarded, which the cache of per-key cells made visible: the cell stayed cached, and\neach later reader saw the phantom item until that key changed again. The seed of the root snapshot now builds its state\ninside the function that SodaFlow can run again after such a failure.\n\nBREAKING: an order that is given no comparer compares a string by ordinal, with StringComparer.Ordinal, where it used\nComparer<string>.Default, which reads the culture of the calling thread at each call. This holds for the sort value and\nfor the key, in KeyOrder.By, ByDescending, ByIdentity, ByIdentityDescending, ByKey, ByKeyDescending, and the ThenBy\nfamily. A sorted view keeps its keys in a tree, so a view built on a thread with one culture and edited from a thread\nwith another was searched in an order it was not filed in: the edit threw, or the key was filed a second time. Each\nother type still compares with Comparer<T>.Default. For the order of a culture, pass one comparer instance, such as a\nStringComparer.Create(culture, ignoreCase) kept in a field. A tuple or a record that holds a string still compares it\nwith the culture, so give such an order a comparer too.\n\nBREAKING: the eviction callback of a projection (MappedItems, from Map) runs after the transaction that evicted the\nobject, with no transaction open, where it ran inside the projection, in a function of the graph. A transaction that\nfailed after its projection had already evicted: the items kept the list from before, with an object that the callback\nhad released, until the keys changed again. Now a failed transaction evicts no object that the items hold. The callback\ncan send, and each send is a transaction of its own, where a send at an eviction threw and failed the edit. A callback\nthat throws no longer fails the edit that evicted the object: the edit commits, the callbacks after it still run, and\nthe exception comes out of the call that opened the transaction. At a disposal the callbacks also run after the\ntransaction of the disposal, where they ran inside it and a send from one joined it.\n\nBREAKING: an order by a value that is given no key comparer breaks a tie by arrival, where it compared the two keys\nwith the default comparer of the key type. This holds for KeyOrder.By, ByDescending, ByIdentity, and\nByIdentityDescending with one argument, and for each order that ThenBy makes from one of them. Two keys with equal sort\nvalues stay in the sequence of their arrival, in each direction, as a stable sort keeps them, and a key that an edit\nremoves and then adds is a new arrival. Such an order compares no two keys, thus the type of the keys needs no order.\nBefore, a key type that implements no comparison threw at the first tie of two sort values, in the transaction of an\nedit. The order of tied keys changes for code that relied on key order: give such an order a keyComparer, which keeps\nthe key as the last level.\n\nBREAKING: Take(int) and Slice(int, int) throw ArgumentOutOfRangeException for a negative count or offset, where before\nthey clamped it to zero and gave an empty or shifted view with nothing to show for the error. A negative constant is\nalmost always an arithmetic slip in the caller, and the view is built where the slip is. The Cell<int> overloads still\nclamp, because a throw there would fail whichever transaction moved the cell; the documentation now says so. An offset\npast the end still gives an empty page on both.\n\nBREAKING: two adds of one key in one transaction throw InvalidOperationException, whether they come in one edit or from\ntwo edit streams. Before, both were accepted: the add that the merge of the edit streams put last won, and the arrival\ncounter skipped a number. SodaFlow gives no sequence to that merge, and the collection already refused every other edit\nwhose result depends on it, such as two updates of one key. A remove and an add of one key in one transaction is still a\nre-key, as before. For the same reason, two updates of one key now throw when the collection's key comparer makes their\nkeys one, as \"a\" and \"A\" are under StringComparer.OrdinalIgnoreCase; before, they composed in the order of the merge.\nThe check for two adds comes before the check for a key already in the store, so a remove and two adds of a key in the\nstore now report the two adds and not that the key already exists.\n\nBREAKING: ReactiveCollection.Create, the form that takes the key from the identity, names its initial contents\ninitialItems, as the selector form does, where it named them initialEntries. A call that gives the argument by name must\nuse initialItems.\n\nBREAKING: Item<TIdentity, TState> is a sealed record. Two items are equal when their identities and their states are\nequal, each with its default equality comparer, where before each item equaled only itself. ToString shows the two\nparts, and Deconstruct gives them. Thus, ItemCell(key).Calm() skips an edit that leaves the item equal. Code that keeps\nitems in a set or a dictionary, or that compares them, now compares their parts.\n\nAdded: KeyOrder.By and KeyOrder.ByIdentity with a selector, a sortComparer, and a direction, and no keyComparer. They\nbreak a tie by arrival.\n\nChanged: KeyOrder.ByKey and ByKeyDescending with no comparer throw InvalidOperationException at the call for a key type\nthat implements neither IComparable<TKey> nor IComparable, and the message names the type. Before, the default\ncomparer threw at the first comparison of two keys, in the transaction that built the view or edited it.\n\nFixed: a disposal of a projection whose eviction callback throws releases every object once and leaves the projection\nreleased. Before, the throw left every object in the cache, the projection ran again at the next change of the keys,\nand a second disposal called the callback again for the first objects. The exception comes out of Dispose after the\nlast callback, and two or more come out in an AggregateException.\n\nFixed: under a key comparer that makes several spellings one key, such as StringComparer.OrdinalIgnoreCase, an update or\na removal that named a key in a spelling other than the one its item arrived with carried the spelling of the edit. The\nidentity map kept the spelling of the arrival, but the state map, the item change, the operations of each view, and the\nkeys of a sort view after a move took the spelling of the edit. The two maps of one snapshot then disagreed, and a sort\nbuilt afresh gave a different string from the sort already built. A lookup through the comparer of the collection could\nnot tell the difference, and no value was ever wrong. Now each key that an update or a removal names takes the spelling\nthat the store already has. An update of a key that the same edit adds keeps the spelling of that add, because the add\nis the arrival. A replace, which is a remove and an add of one key in one transaction, is an arrival too, and its new\nitem keeps the spelling of the add. But the removal of the old item also took the spelling of the add, in the operations\nof the root and of each view and in the Removed of each view's item change, so a consumer that kept the key it got with\nthe insert could not match it. The removal now names the spelling of the item that leaves.\n\nFixed: disposing a MappedItems did not stop the projection. Dispose released every object the projection held and\nemptied its cache, but Items was still a map of the keys, so the next change of the keys ran the projection again for\nevery key in the view and kept the new objects where nothing would release them. A list still bound to Items, such as a\nview that outlives its view model, went on rebuilding rows for a view model that was gone. Now the projection never runs\nafter Dispose, and Items becomes empty in the transaction of the Dispose, so a list still bound to it shows nothing that\nwas released. Dispose also runs in a transaction, the open one or a new one, where before it cleared the caches with no\nlock while a transaction on another thread could be changing them. The eviction callback for the objects it releases\ntherefore runs inside that transaction, so a send it makes joins that transaction rather than starting one of its own. A\nDispose inside a callback, such as a listener, a map, or the eviction callback of another projection, empties Items in\nthe transaction just after it instead, because a callback cannot send into its own transaction; until then Items still\nholds the released objects. That transaction runs before the transaction lock is released, so a transaction on another\nthread never sees them. A Dispose whose transaction fails also empties Items after the failure, where it would otherwise\nkeep the released objects for good; there a transaction on another thread can run first.\n\nFixed: the cache of per-key cells compares keys as the collection does. It used the default comparer, so on a collection\nkeyed with a comparer such as StringComparer.OrdinalIgnoreCase, a key asked for in two spellings got two cells, each\nwith its own node chain and subscription; both were correct, but the sharing the cache exists to give was lost between\nthe spellings. One key now gives one cell, on the collection and on each view of it.\n\nAdded: ReactiveCollection.Create, the form that takes the key from an identity that implements IIdentity<TKey>, has an\noverload with an IEqualityComparer<TKey> before the initial items. The selector forms already had one; the identity\nform had the default comparer only, so an identity that carries its own key forced strict equality on it.\n\nAdded: the same identity form has two overloads that take the initial items as a Cell<IEnumerable<Item<TIdentity,\nTState>>>, with and without a comparer, as the selector form already did. The transaction that builds the collection\nsamples the cell at its close.\n\nFixed: a request for a per-key cell from outside a transaction could deadlock with a request from inside one. StateCell,\nIdentityCell, and ItemCell took the gate of their cache first and, on a miss, the transaction lock inside the creation\nof the cell. A projection that runs in a transaction, such as every row that MappedItems builds, holds the transaction\nlock and then waits for the gate. A UI thread asking for a row's cell while an edit propagated on another thread could\nstop both threads for good. A miss now takes the transaction lock first and the gate inside it, and looks the cache up\nagain under both locks, so one key still gets one cell. A hit takes only the gate, as before, and opens no transaction.\n\nFixed: making a cell for each key of a large collection took time that grew with the square of the number of keys. Each\ncell is kept in a weak cache, and once that cache held 64 entries, every add first swept all of it for cells the garbage\ncollector had removed. With every cell still in use, the sweep found nothing and ran again on the next add. The cache\nnow sweeps again only after it has doubled in size since its last sweep, so on average the sweeps cost the same for each\nadd however large the cache gets. A cell the garbage collector removed still leaves the cache at the next sweep. With\nevery cell kept, the cells for 10,000 keys took 127 ms where they took 449 ms on .NET 10.\n\nFixed: Fold and FoldByIdentity read the store when they were built. A collection made from a cell takes its first items\nwhen the transaction that builds it closes. A fold built in that same transaction forced those items early, with the\nvalue that the cell had before the transaction, and the collection kept that stale value as its content. In a loop,\nwhere the cell has no value until the loop closes, the call threw InvalidOperationException. The first value of a fold\nis now a lazy sample of the store, as each other reader of the store already was. The fold and the collection get the\nitems of the cell at the close, and a fold built in a loop that seeds the collection works. A fold built from a\ncollection that already has its items gives the same values as before, also with an edit in the same transaction.\n\nChanged: the per-key cell caches are keyed by the projection that fills them, not by the projected type alone. What the\nlanguage packages return is unchanged. Only the internal surface moved, so SodaFlow.Collections and\nSodaFlow.FSharp.Collections need this version of the core, which their dependency range gives them.\n\nChanged: a change of a collection or a view now reaches only the per-key cells of the keys it names. Each per-key cell,\nfrom StateCell, IdentityCell, and ItemCell, was a filter on the whole change stream of its collection or view, so an\nedit of one row cost in proportion to the number of cells, observed or only held, and live or waiting for the garbage\ncollector. Each collection and each view stage now has one router, made with its first per-key cell, which listens once\non the change stream and keeps the per-key streams of each key weakly. A change visits only the keys it names, a view\nreset visits all of them, and a cell that nothing holds any more is skipped before the garbage collector reclaims it. A\nper-key cell made later in a transaction that already changed still gets that change. What a cell fires is unchanged.\nWithin one transaction, cells of different keys now fire in the order of the keys in the change rather than in the order\nthe cells were made, which nothing defined. One edit of one key of a collection of 10,000 items takes 1.6 to 1.8 µs on\n.NET 10 with 100, 1,000, or 10,000 state cells on it, where it took 7.2 µs, 61 µs, and 0.75 to 0.79 ms. The router costs\nsomething when a cell is made: a state cell allocates 90 to 125 bytes more, and a collection with a state cell for each\nof 10,000 keys takes 8 to 22 percent more time to build on .NET 10.\n\nA per-key cell costs less. Each cell, from StateCell, IdentityCell, and ItemCell on a collection or a view, builds one\nnode fewer and allocates about 930 bytes less, which is 23 percent of what it allocated. A separate change makes a cell\nallocate about 310 bytes less to make, and a request that finds the cell in the cache now allocates nothing. What a cell\nfires is unchanged. An edit of many keys in one transaction, with many per-key cells on a view, no longer costs every\ncell a scan of every operation: an edit of 1,000 keys through a filter with 100 state cells on it takes 731 µs where it\ntook 868 µs on .NET 10, against 690 µs for the same cells on the collection.\n\nAn edit and a view stage cost less. The edit streams of a collection merge through the one node that a list merge gets\nin SodaFlow.Core 6.0.0, and edits from several streams in one transaction still combine in the order of the streams: on\n.NET 10, an edit through the first of 1, 2, 8, and 32 edit streams took 1.71, 1.95, 3.12, and 7.92 µs before and 1.51,\n1.65, 1.70, and 1.67 µs after. A view stage, which is what Filter, SortBy, Take, and the other view operations build, is\nmade of two nodes fewer and allocates about 3.5 KB less, 16 percent of what it allocated, and a change crosses two fewer\nnodes on its way through it. What a stage fires is unchanged.\n\nA sort costs less. A change of direction on a sort no longer copies the sorted set: the stage reads the set it holds\nfrom its end, and the key still breaks a tie in ascending order in both directions. A read of one position through that\nview costs O(log² n) rather than O(log n), a read of all the keys stays O(n), and an edit after the change costs what it\ncost before plus one small object. On a collection of 100,000 items on .NET 10, the toggle took 13.3 ms and allocated\n6.7 MB before, and takes 2.1 µs and 4.2 KB after. An update under a sort that reads the state adds the key once at its\nnew sort value, where it removed the key and added it again, and copies nothing when the comparer finds that value equal\nto the one filed: with 10,000 items on .NET 10, an edit that does not move the key took 5.2 to 5.7 µs and 7.7 KB before\nand takes 3.7 to 4.1 µs and 4.8 KB after.\n\nAn order with more than one level now takes the same path when every level changes direction, and setting such an order\nagain is now a no-op. Before, two orders built with `ThenBy` were never recognized as the same order or as each other's\nreverse, because the combined comparer was a new instance at each construction, so a toggle of every level sorted every\nkey again and a repeat of an equal order rebuilt the stage. An order now keeps the selector, the comparer, and the\ndirection of each level and compares them level by level: all the same is the same order, all opposite is the reverse,\nand anything else, such as one level of two flipped, is a different order and builds again, as it must, because keys\ntied on the first level keep their second-level sequence. On a two-level order over 100,000 items, the toggle took 84.5\nms and allocated 13.7 MB before and takes 2.3 µs and 4.2 KB after on .NET 10.\n\nA change of the criteria of a filter costs less. A filter finds the keys that change sides before it edits its key set.\nA filter that builds its set again takes the entries of the stage above, and makes no entry of its own. A sort below a\nfilter keeps its list at a reset from the filter, in a transaction that edited no item. Each reports what it reported\nbefore: up to a limit of 1,000 keys, or a tenth of the keys that the stage holds, one operation for each key that\nchanged sides, and over the limit a reset. On .NET 10, through Filter on 10,000 items, a change of criteria that moves a\nquarter of the keys took 14.4 ms and 5,505 KB, and takes 10.3 ms and 2,484 KB with the first of these changes; with the\nsecond, it took 10.6 ms and 2,484 KB, and takes 4.0 ms and 225 KB. The README of the benchmarks project in the\nrepository gives every measurement behind these paragraphs.\n\nAdded: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on\n.NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0\nbuild.\n\nAdded: the net8.0 build is marked as compatible with trimming and native AOT. The build of the package runs the trim,\nAOT, and single-file analyzers on it and fails on a report. The assembly carries the metadata IsTrimmable and\nIsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now trims this one too. The\nnet472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no such analyzers for them. The analyzers\ncannot see a generic type that nests in itself, which the native AOT compiler stops at a depth and reports as IL3054. So\nthe build of the repository also publishes an app with native AOT, with each warning as an error, and runs it. The app\nsorts a collection with one to seven levels.\n\nFixed: an order with more than one level made a deeper generic type at each level, because each ThenBy put the sort\nvalue in one more pair. The native AOT compiler makes the code of each generic type before the app runs, and it stops at\na depth. An app that called ThenBy one time got six IL3054 warnings at its native AOT publish. The compiler made the\norders of up to five levels, so by the text of the warning an order with six levels or more throws in such an app. An\norder with two levels still holds a pair of the two sort value types and boxes nothing. An order with three levels or\nmore now holds each sort value as an object, so its type is the same at each count of levels. A level whose sort value\nis a value type boxes it one time for each key that the order sorts, and a comparison allocates nothing. On an order of\nthree levels of which two are int levels, a sort of the full set of 100,000 keys allocates 23.4 MB where it allocated\n15.6 MB, and takes 153 ms where it took 125 ms on .NET 10. A state edit that moves one key did not change, and orders\nwith one level and with two levels did not change.\n\nThe pair has a cost at a native AOT publish, and only there. The compiler cannot know which two levels meet at run time,\nso it makes one pair type for each sort value type of the app with each type that the app gives to ThenBy. The reference\ntypes share one form. Each value type counts, and each enum and each nullable type is one. In the compiler step of the\npublish, with more value types as sort values: 5.3 s with 6, 13.3 s with 12, 35.4 s with 20, 91 s with 30, and 398 s\nwith 50. With no pair, that step takes 3.5 s. A selector that returns an int for an enum makes that level an int level,\nwhich lowers the count. An order of three levels or more adds no type. An app on the JIT has no such cost.\n\nAdded: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into\nthe source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its\nmetadata gives the URL of the repository.\n\nFixed: each dependency on a package of this repository now ends its range before the prereleases of the next major, as\nin [6.0.0, 7.0.0-0.0), where it ended at the next major, as in [6.0.0, 7.0.0). NuGet sorts a prerelease such as 7.0.0-rc.1\nbefore 7.0.0, so the old range let a restore take a prerelease of the next major with no warning. Such a restore now\ngives NU1608, as a restore of the next major itself does. The bound is a SemVer 2.0.0 version, thus the package needs\nNuGet 4.3.0 or later.\n\nChanged: on a view, TryGetValue of Identities and TryGetState of States give the default value for a key that is out of\nthe view, with false. They gave the value from the store, with false. A caller that reads the value only after true sees\nno change. The XMLDoc of CollectionViewChange and the page on reactive collections now say that on a view, Before and\nAfter hold the items of that view, and the delta helper on that page counts a key that is on one side only.\n\nEarlier versions: https://github.com/MorseCode-Software/SodaFlow/blob/main/src/Collections/SodaFlow.Core.Collections/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#repository",
+    "commit": "343cc436e1f271a91cfd745dc7b7933a2abb761f",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/SodaFlow"
+  },
+  "title": "SodaFlow Collections Core for .NET",
+  "verbatimVersion": "3.0.0",
+  "version": "3.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netframework4.7.2/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netframework4.7.2/system.collections.immutable",
+          "@type": "PackageDependency",
+          "id": "System.Collections.Immutable",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netframework4.7.2/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net6.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net6.0/system.collections.immutable",
+          "@type": "PackageDependency",
+          "id": "System.Collections.Immutable",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net6.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net8.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net8.0/system.collections.immutable",
+          "@type": "PackageDependency",
+          "id": "System.Collections.Immutable",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/net8.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netstandard2.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.0.0, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netstandard2.0/system.collections.immutable",
+          "@type": "PackageDependency",
+          "id": "System.Collections.Immutable",
+          "range": "[8.0.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#dependencygroup/.netstandard2.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#SodaFlow.Collections.Core.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 8752,
+      "fullName": "SodaFlow.Collections.Core.nuspec",
+      "length": 25210,
+      "name": "SodaFlow.Collections.Core.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 288,
+      "fullName": "README.md",
+      "length": 617,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#SodaFlow.png",
+      "@type": "PackageEntry",
+      "compressedLength": 13741,
+      "fullName": "SodaFlow.png",
+      "length": 14813,
+      "name": "SodaFlow.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/net472/SodaFlow.Core.Collections.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 75229,
+      "fullName": "lib/net472/SodaFlow.Core.Collections.dll",
+      "length": 154624,
+      "name": "SodaFlow.Core.Collections.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/net472/SodaFlow.Core.Collections.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 40748,
+      "fullName": "lib/net472/SodaFlow.Core.Collections.xml",
+      "length": 248251,
+      "name": "SodaFlow.Core.Collections.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/net6.0/SodaFlow.Core.Collections.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 80752,
+      "fullName": "lib/net6.0/SodaFlow.Core.Collections.dll",
+      "length": 160256,
+      "name": "SodaFlow.Core.Collections.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/net6.0/SodaFlow.Core.Collections.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 40559,
+      "fullName": "lib/net6.0/SodaFlow.Core.Collections.xml",
+      "length": 247271,
+      "name": "SodaFlow.Core.Collections.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/net8.0/SodaFlow.Core.Collections.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 80884,
+      "fullName": "lib/net8.0/SodaFlow.Core.Collections.dll",
+      "length": 160256,
+      "name": "SodaFlow.Core.Collections.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/net8.0/SodaFlow.Core.Collections.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 40559,
+      "fullName": "lib/net8.0/SodaFlow.Core.Collections.xml",
+      "length": 247271,
+      "name": "SodaFlow.Core.Collections.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/netstandard2.0/SodaFlow.Core.Collections.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 78905,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.Collections.dll",
+      "length": 158208,
+      "name": "SodaFlow.Core.Collections.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#lib/netstandard2.0/SodaFlow.Core.Collections.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 40748,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.Collections.xml",
+      "length": 248251,
+      "name": "SodaFlow.Core.Collections.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.02.07.17/sodaflow.collections.core.3.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12991,
+      "fullName": ".signature.p7s",
+      "length": 12991,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "frp",
+    "reactive",
+    "functional-reactive-programming",
+    "cell",
+    "stream"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

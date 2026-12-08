@@ -1,0 +1,242 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "bd2b8bf3-feaa-4bd5-b484-fbeae70264fb",
+  "catalog:commitTimeStamp": "2026-12-08T00:25:32.0091986Z",
+  "created": "2026-12-08T00:19:57.293Z",
+  "description": "The core of SodaFlow, a Functional Reactive Programming (FRP) library for .NET, which the C# and F# packages share. Install SodaFlow or SodaFlow.FSharp, and not this package.",
+  "iconFile": "SodaFlow.png",
+  "id": "SodaFlow.Core",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-08T00:25:16.807Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "Y/qG2Rn6yBO/Km7W7DZYdyd2lwG13UXFh3QN7loKY9Eprk233Hw45AspN255fvrJ/KbB/0yPjZizERud2Dxv+Q==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 664440,
+  "projectUrl": "https://github.com/MorseCode-Software/SodaFlow",
+  "published": "2026-12-08T00:19:57.293Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "6.0.0\n\nUpgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each\nchange to make, for this package and the others.\n\nBREAKING: SampleLazy returns a LazySample<T>, and HoldLazy, AccumLazy, CollectLazy, and ConstantLazy take one, where\neach used a Lazy<T>. Only SodaFlow reads a LazySample, at the end of the transaction that asked for it, so a transaction\nthat fails can forget the value the sample took. A Lazy<T> keeps the first value it gives, and that was the defect\nbelow. Map transforms a LazySample, Lift combines two to eight, and LazySample.Defer makes one from a function, for an\ninitial value that is not a sample of the graph. A function given to any of them runs once for each value, however many\ncells start from the sample, and runs again after a transaction that failed, so it must be pure and must not send. A\nsample that forces itself, which a loop that is not closed can cause, now throws an InvalidOperationException whose\nmessage says so; before, Lazy<T> reported a ValueFactory that accessed its own Value.\n\nBREAKING: GetListenerWithWeakReference is gone from IListener, and the IListenerWithWeakReference that it returned is\ninternal. The weak view is the library's own work, and a caller that implemented IListener had to write a method whose\ncontract was the library's. Every listener the library makes still has its weak view.\n\nBREAKING: the strong listener is removed, and one kind of listener is left. IStrongListener and IWeakListener are gone,\nand IListener is an IDisposable. Its Unlisten is gone, because Dispose did the same thing. Thus, a call to Unlisten\nchanges to Dispose, and a type that implements IListener renames its Unlisten to Dispose. A listener listens while a\ncaller holds it, it keeps the stream that it monitors in memory, and the garbage collector removes it after no caller\nholds it. ListenStrongImpl and ListenOnceStrongImpl, which the language packages gave as ListenStrong and\nListenOnceStrong, are removed with the strong and weak composite and empty listeners. A strong listener that a caller\ndropped continued for as long as a source of its stream lived, and nothing could stop it. A caller that used one must\nkeep its listener, in a field or in a using statement. The keep-alive sets stay for the one-shot listener of\nListenOnceAsync, because an await has no place to keep a listener.\n\nBREAKING: MutableListener is internal, and Cleanup is removed. Nothing outside the library needed a MutableListener; its\nClearListener, which only callers outside the library used, is removed with it. Nothing in the library used Cleanup,\nwhich ran an action when the garbage collector removed it, at a time the collector chose; its own documentation advised\nIDisposable for a release at a known time.\n\nBREAKING: Cell<T> derives from Behavior<T>. A cell is now the behavior that it held, so a cell goes wherever a behavior\nis expected. A behavior that an operation derives is still not a cell, even when a cell feeds it, so a cast cannot\nrecover the steps of a value whose type says it is continuous. LoopedCell<T> is a Cell<T> and no longer holds a\nLoopedBehavior<T>. Behavior<T> loses three protected members, ValueProperty, UsingInitialValue, and\nNotUsingInitialValue, which nothing outside the library could reach, because its constructors are internal.\n\nChanged: a derived stream or cell that nothing observes disconnects from its inputs, so a send no longer reaches it. On\nstreams, this covers Map, Filter, FilterSome, Choose, Snapshot, and the merges. It also covers maps and lifts of cells\nand behaviors, the switches, and the stream that Listen on a cell uses. A node with no listener disconnects at the end\nof the first transaction in which one of its inputs fires, and the nodes below it that it was the last listener of\ndisconnect with it. A listener that comes back before then finds it connected, and a later listener connects it again in\nthe transaction of the listen, with the value of that moment. While a derived cell is disconnected, a sample computes\nits value from its inputs, once for each change of those inputs. So the function given to Map, Lift, or a switch on a\ncell that nothing observes runs when the value is read, and not on each update. A function that throws for some input\nthen throws from the read or the listen, and not from the send that changed the input, and that send commits; give such\na function a result for every input, such as a Maybe. Hold, Accum, Collect, Once, SnapshotLatest, and the updates of a\nsink stay connected. On .NET 10, a send into a cell with a hundred maps that were listened to and released went from\n25.6 µs and 56,288 bytes to 175 ns and 536 bytes. The case that disconnects a map and connects it again each time, a\nsend into its source before each bind and unbind, went from 731 to 910 ns.\n\nChanged: a looped behavior sampled before its loop closes throws an InvalidOperationException whose message names\nLoopedBehavior, where it named BehaviorLoop, which the C# package removes in this release.\n\nChanged: a looped cell sampled before its loop closes throws an InvalidOperationException whose message names\nLoopedCell, where it named LoopedBehavior.\n\nFixed: the wait of ListenOnceAsync on a stream with more than one input is held by every root of that stream, so it\nlives while any of them does. Before, Lift, Apply, Merge, OrElse, MergeMaybes, SwitchB, SwitchC, and SwitchS took the\nkeep-alive set of their first input only. A wait on a lift whose first cell the application dropped, while it kept\nsending into the second, was collected, and its task did not complete. A wait on a switch over a constant cell had no\nroot from the start. A wait that passes a switch now lives while the outer cell or the selected inner lives. A\ncancellation still releases the wait from every root, also where a switch is in a loop, as in a view model that a\nForwardReference builds and that switches onto its own output.\n\nChanged: the keep-alive set of a loop goes to the roots of the stream that closes the loop at the first wait in the set,\nwhere it went there at the close of the loop. A set with no wait keeps nothing alive. Thus, a graph with no wait from\nListenOnceAsync gives no set to a root, and its switches walk nothing, where each move of a switch that fed a loop\nwalked from the loop two times. A set stays in the roots after its last wait leaves. On .NET 10, on a blotter of 10,000\norders, a reverse of the sort took 2,250 µs and takes 2,020 µs.\n\nChanged: a throw from the body of Transaction.Run or RunVoid fails the transaction that the call opened. Before, the\ntransaction still closed: the sends made before the throw ran, every cell they reached took its new value, and the\nexception was thrown after that. Now no send made before the throw reaches the graph, each cell keeps its previous\nvalue, a Post with a release queued before the throw gets its release with the exception as the cause, and the throw\ncontinues to the caller. A throw from a nested Run reaches the body of the root transaction and gives the same result. A\nthrow from a listener during propagation already did this, and \"atomic\" promises it; code that relied on the partial\ncommit has to send before the code that can throw, in a transaction of its own.\n\nFixed: a stream or a cell that a failed transaction built works in the transactions after it. With the change above\nalone, a map, a hold, or a listener built in a body that threw never fired, and neither did an object that is built at\nits first use and then kept, such as the updates stream of a cell. A failed transaction now discards its sends and keeps\nthe graph it built. No released version had this defect.\n\nFixed: a listener disposed during a transaction no longer gets the firing that the transaction had already queued for\nit. Dispose only removed the listener from the stream, so a firing already in the queue still ran the handler: a\nlistener that disposed another listener on the same stream, or on a stream further along, still saw that listener run\nonce more, and a Dispose from another thread could return before the handler ran. Dispose now stops the handler\nimmediately, as lifetimes.md says, also for the replay of earlier firings that a new listener gets.\n\nFixed: the updates of a switch no longer fire for its initial value. The first selection of a SwitchC or a SwitchB sent\nthe current value of the selected behavior on the output, in the transaction that built the switch. So Updates() of a\nSwitchC, and Operational.Updates of a SwitchB, gave that value to a listener in the same transaction, where the updates\nof each other cell give nothing for its initial value: a graph built in one transaction saw one extra event, for example\nin a Merge or an Accum over those updates. An update in that transaction, of the outer behavior or of the selected one,\nstill fires, and so does each later selection. Values() of a SwitchC, and Operational.Value of a SwitchB, still give the\ninitial value one time.\n\nAdded: DependencyCycleException, an InvalidOperationException, is what a loop that closes on itself without a delay\nthrows, where before it threw a bare System.Exception with the same message, which a caller could not catch apart from\nanything else. The message is unchanged. Nothing in the library throws a bare Exception any more.\n\nBuilding a graph costs less. A node in a chain, a link, a hold, a map or a lift of a cell, a switch, and a constant each\ntake fewer objects, and a stream with no attached listener takes no weak handle and no registry slot. Each step was\nmeasured against the code just before it, per thousand built, on .NET 10. A chain of maps went from 1.57 ms and 909 KB\nto 1.06 ms and 488 KB. A switch of a constant cell went from 27.9 ms and 7,491 KB to 11.9 ms and 3,756 KB. The garbage\ncollector has less to do: a full collection over 100,000 live maps went from 25.6 ms to 19.2 ms, and the registry sweep\nafter a young collection no longer walks the live graph.\n\nA send costs less. A firing reads the listeners of each stream it reaches without the lock that the whole process\nshared, and a transaction that commits gives its queues to the next transaction. With that reuse alone, on .NET 10, a\nsend to a sink with one listener went from 245 to 190 ns and 536 to 288 bytes, and through a chain of 32 maps from 2,618\nto 2,077 ns and 6,072 to 2,848 bytes. A send whose only listener is at a deep rank no longer walks every empty bucket\nbelow that rank: with the chain at 1000 maps, 4965 ns to 352 ns. FilterSome and Choose map and filter in one node, and a\nfiring of FilterSome no longer allocates 96 bytes on .NET 10.\n\nLifts and merges cost less. Lift, Apply, SnapshotLatest, MergeMaybes, and each Merge and OrElse go through one node,\nwhere an update crossed three nodes, six for Apply, or a balanced tree of pairwise merges for a list of streams. Nothing\na caller can see changes. On .NET 10, a send to one input went from 627 to 430 ns and 1,304 to 928 bytes for a Lift of\ntwo, and from 760 to 442 ns on the argument of an Apply. A send that switches the outer cell of a switch went from 3.03\nµs and 3,260 B to 1.16 µs and 1,858 B.\n\nTransactions cost less. Transaction.Run and Transaction.RunVoid allocate nothing of their own: on .NET 10, an empty\nRunVoid inside an open transaction went from 27 ns and 176 bytes to 6 ns and nothing. Transaction.Post allocates nothing\nof its own when no transaction is open, and Sample from outside a transaction allocates no delegate. Cell.Calm opens one\ntransaction when called outside one, where it opened four, so a calm built from outside is now atomic with respect to a\nsend from another thread. The start hook of a timer system no longer allocates 56 bytes at the start of every\ntransaction in the process. Some of the changes below cost time, on .NET Framework 4.7.2 only: an empty transaction went\nfrom 92.1 to 100.0 ns, and a send to one input of a lift of two cells from 1,241 to 1,265 ns. The README of the\nbenchmarks project in the repository gives every measurement behind these paragraphs.\n\nFixed: a transaction that fails no longer moves an alarm. At canceled the timer of the old deadline and set one for the\nnew deadline while the transaction was still open. When something later in that transaction threw, the cell kept its old\ndeadline, but the alarm fired at the deadline that never committed, and never at the one the cell held. Debounce is\nbuilt on At, so a failed transaction could make a debounce fire early, late, or not at all. The old timer is now\ncanceled only when the transaction commits, and a transaction that fails revokes the timer it set, which then sends no\nalarm.\n\nFixed: a deadline that the clock cannot subtract no longer fails every transaction. The start hook of each transaction\nfound the timers that are due by subtracting the current time from the earliest deadline. For SecondsTimerSystem, a\ndeadline at infinity, at double.MaxValue, or more than about 29,000 years ahead has no interval in a TimeSpan, so that\nsubtraction threw and failed each transaction in the process before its body ran, the one that would clear the deadline\nincluded; only disposing the timer system recovered. The hook now compares the times, which cannot throw, and the\nseconds clock gives a far interval as TimeSpan.MaxValue. A custom clock whose subtraction throws leaves the transactions\nworking too; its timer thread still reports each throw to the handler.\n\nChanged: a NaN deadline is refused. Comparer<double>.Default puts NaN before all other times, so it was always the\nearliest timer and was always due. At now throws ArgumentOutOfRangeException in the transaction that gives a NaN, for\nany timer system whose time is a double or a float, so that transaction fails and the cell keeps its deadline.\n\nFixed: a deadline more than about 24.8 days ahead no longer makes the timer thread spin. Its wait threw above\nint.MaxValue milliseconds; the thread gave each throw to the handler and tried again at once, which used a core and\ncalled the handler about 220,000 times a second until the deadline was cleared. A deadline at DateTime.MaxValue, a\nnatural spelling of \"never\", did it. The wait was also cut to whole milliseconds, so under a clock resolution a deadline\nless than a millisecond past a step made waits of no time until the clock reached its next step. The wait is now rounded\nup to whole milliseconds and kept between one millisecond and 1,000 seconds; the worst case under a resolution is a wake\neach millisecond for one step.\n\nFixed: a listener of an alarm, or of the updates of Time, that throws no longer fails an unrelated transaction. The\nstart hook delivers a due alarm in a transaction of its own, at the start of whichever transaction comes first after the\ndeadline, on any thread. A throw there failed that transaction before its body ran and never reached the handler, and a\nlistener of Time that always threw failed every transaction. The hook now gives each such exception to the handler of\nthe timer system. The failed alarm is dropped, as the sends of any failed transaction are; a failed send of Time leaves\nTime as it was, and the next transaction sends the time again.\n\nFixed: disposing a timer system inside a transaction no longer deadlocks while an alarm fires. The disposal waited for\nthe timer thread to end, and the thread, having fired an alarm, waited for the transaction lock, which the disposing\nthread held. Dispose now removes the start hook at once and stops the timer thread after the transaction releases its\nlock; with no transaction open it stops it at once, as before. No alarm reaches the graph after Dispose returns in\neither case. A clock's Stop, which the disposal calls, therefore runs after a transaction that disposes it, and not\ninside it.\n\nFixed: a posted action that throws delivers none of its sends. A posted action runs in a transaction of its own after\nthe transaction that posted it closes, and a throw from it now fails that transaction, as a throw from the body of a\ntransaction does: the sends it made before the throw do not reach the graph, and a cell it sent into keeps its value.\nBefore, the sends propagated and the cells changed. The exception continues to the code that ran the transaction that\nposted the action, as before, and a release given with the action still runs.\n\nFixed: a posted action, or an element of a split, whose transaction fails no longer leaves behind the work it deferred.\nEach runs in a child transaction of the transaction that deferred it. When the child failed, by a throw from the action\nor from a listener while it propagated, the actions it had posted ran, their releases did not, and the values it had\nsent through Defer or Split arrived in later transactions, although the transaction that produced them was discarded. A\nchild that fails now takes back what it deferred, and the release of each post that goes runs with the child's exception\nas its cause. A release that throws comes out after that exception, in one AggregateException, as it does for the first\ntransaction.\n\nChanged: the release of a Post, the action that runs where the posted action does not complete, now runs after the\ntransaction lock is free, on the same thread, with no transaction open, before the call that opened the transaction\nreturns. Before, it ran in place: in a transaction that had already sent its values, or in the one that was failing, so\na send from a release went nowhere, and a Post from it ran only where that transaction still drained. Now a send or a\nPost from a release opens a transaction of its own and arrives. A release no longer runs before the posted actions\nqueued after it, and its place among them is not something to rely on. A transaction on another thread can now run\nbetween the release of the lock and the release: a release that reads cells can see that transaction's values, and a\nrelease that undoes state outside the graph can find that state already changed. A release should therefore do one job:\nfree the code that waits. A throw from a release still comes after the exception that caused it, in one\nAggregateException, and that order is the part to rely on. Where two or more posted actions fail in one transaction,\neach release no longer comes right after its own posted action in one flat list, and code that read that list by\nposition has to look for the order instead.\n\nChanged: a chain of releases has a limit. A release can post, and the release of that post can post again; before, such\na chain with no end never returned. A transaction that a release opens now runs its own releases before it returns, so\neach step of such a chain is one level deeper on the thread. At 32 levels, a new transaction or Post on that thread\nthrows DeferredChainLimitException before it starts. A Post refused there runs neither its action nor its release, and\nthe exception comes out of the call that started the first transaction. Every release that is already waiting still\nruns.\n\nChanged: a chain of deferred work that has no end throws DeferredChainLimitException, an InvalidOperationException,\nwhere before it ran forever. A value that finds its way back to its own source through Defer, Split, or a posted action\nthat posts again, made a new transaction for every lap: the call that started it never returned, with no exception. The\ndrain of a transaction now counts the rounds of splits that it runs, and the generations of posts that it runs after the\nlast round, and stops when either count is at 100,000. The exception comes out of the call that started the first\ntransaction, after any other deferred failure. Every transaction before the limit has committed and its values stay; the\nwork that was still waiting does not run, and a post that was waiting gets its release with the exception as the cause.\nA chain that does end, but only after more than 100,000 laps, throws as well, and there is no setting for the limit. The\ncount is of depth and not of volume, so one split of a million elements is one round. The count of generations starts\nagain after each round, so a chain of posts inside each lap of a chain of splits is held to the limit once for each\nkind.\n\nFixed: no transaction gets the id zero, which also marks an input slot of a merge, lift, apply, or snapshot that holds\nno value for the current transaction. The 64-bit count of ids wrapped without an exception, so after 2^64 transactions\na root transaction or an element of a split took zero and read every empty slot as filled: a merge of two types reported\na default value for the input that did not fire. Ids now start at one and are never zero. The count stops at\nlong.MaxValue, about 292 years at one id per nanosecond, and a transaction after that throws InvalidOperationException.\nIt stops rather than wraps because a disconnected derived cell compares ids by size, as the versions of the values it\nkeeps, and a count that went back to a small id would keep stale values with no error.\n\nAdded, for the two language packages: a one-shot listener that gives the outcome of the transaction of its firing, which\nListenOnceAsync and listenOnceAsync now use. It gives the value once that transaction has committed, and the exception\nof a transaction that fails after the stream fired, also where the transaction fails before the listener runs. Nothing\nchanges for any other listener.\n\nChanged: a posted action that throws no longer stops the posted actions behind it, and the transaction that posted them\nno longer reads as failed. A throw from one used to discard the transaction that posted it, although everything that\ntransaction sent had already reached the graph: the actions still queued were dropped and their releases ran with the\nother action's exception, and the transaction's recorded outcome flipped from committed to failed. Each posted action\nnow runs whatever the others do, and the elements of Operational.Split, which go through the same queue, follow the same\nrule. When the queue is done, one exception comes out as it is, and several come out together in an AggregateException,\nin the order the actions were posted, each followed by any throw from its own release. With BindingScheduler.Immediate,\na bindable value whose refresh was queued behind such an action never refreshed again, which\nSodaFlow.Bindable.ObjectModel.Core 5.0.0 fixes on its side as well.\n\nFixed: a cell with a lazy initial value, a looped cell, the state of AccumLazy or CollectLazy, and the first value of a\nbindable no longer keep a value from a transaction that failed after its sample phase. A lazy initial value was forced\nin the sample phase, and a transaction can still fail after that, when a lazy initial value throws. The forced value\nstayed: a cell started from a value its source never took, and a per-key cell of a collection, which its cache keeps,\nshowed an item from a snapshot the failure had discarded. Each of them now forgets what the failed transaction gave it\nand reads the committed state at the next use.\n\nFixed: a transaction that fails no longer leaves state behind that breaks the graph after it. A transaction fails when\nsomething throws while it runs: a listener, a function given to an operation such as Map, or a loop that was never\nlooped. Sending twice in one transaction to a sink that has no combining function fails it too. Several operations keep\nstate that only the end of a successful transaction reset. A failure left that state set, and from then on:\n\n- A stream that fired in the failed transaction kept the firing. Each listener added after that got it, along with every\n  later firing of the stream.\n- A cell, whether a sink, a Hold, a Map, or a Lift, kept the update that the failed transaction was about to apply, and\n  never updated again. Sample went on giving the value from before the failure, whatever was sent to it afterward.\n- Accum, Collect, and Calm stopped committing their state, so each later firing started from the state they had before\n  the failure.\n- A stream sink, and each operation that combines the firings of one transaction into one, such as Merge or Updates,\n  went on treating the failed transaction's value as one it was still combining, and fired nothing more. A sink that had\n  been sent to twice threw \"Send was called more than once in a transaction\" on every send after that.\n\nEach of these now discards what the failed transaction left, and the next transaction starts from what the last\nsuccessful one committed. A transaction that succeeds does exactly what it did before.\n\nNot changed: a listener that ran before the throw has already seen the failed transaction's values, and nothing takes\nthem back.\n\nFixed: Lift, Apply, SnapshotLatest, and the Merge of two streams of different types no longer use a value from a\ntransaction that failed. Each kept the value that an input took in a transaction that failed before the inputs were put\ntogether, and the next update of another input used it: a lift of 1 and 10 that saw 100 arrive in a failed transaction\ngave 120 at the next update of its other input, not 21, and an apply gave the function from the failed transaction to\nevery later value until the function cell updated again. A snapshot of the latest values also kept the firing of its own\nstream from the failed transaction and sent it at the next update of a cell alone. Each now reads the committed value of\nthe behavior instead.\n\nFixed: SwitchB and SwitchC no longer keep a switch that a failed transaction made. A transaction that failed after the\nswitch moved to a new behavior discarded the outer behavior's update but not the move, so the switched value went on\nfollowing a behavior the outer one did not hold: with the outer cell still holding c1, an update of c2 reached the\noutput and an update of c1 did not. The move now commits with the transaction, as the SwitchS move always did: the new\nbehavior's value still reaches the output in that transaction, and a failure leaves the old listener in place.\n\nFixed: a step of the graph that threw could run again in a later transaction. The next time the rank of its node\nchanged, in any later transaction, the step went back in the queue and ran there, and it could throw again and fail a\ntransaction that had nothing to do with it. A node's rank changes when it gets a link from a node of higher rank, which\na switch or the close of a loop can make.\n\nThe same change removes a wasted step. When a SwitchC or a SwitchB switched to an inner cell of higher rank than its\noutput, a Map on the switched cell called its function twice, with the same value both times. A listener on the cell\nstill saw one update, so only a function with side effects could tell.\n\nFixed: ListenOnce, and the one-shot listener under ListenOnceAsync, could call the handler twice when the stream fired\non another thread. A firing on another thread, just after the transaction that attached the listener released the lock,\nran the handler but could leave the listener attached, and the next firing ran the handler again. Nothing can fire in\nthat gap now.\n\nFixed: a long chain of operations could crash the process with a stack overflow. The engine raised the rank of every\nnode downstream of a new link with a recursive call per node. Closing a loop onto a stream of higher rank does this for\nthe whole loop, and a loop over a chain of 10,000 maps overflowed the stack, which .NET cannot catch. The walk now keeps\nits own stack on the heap and gives each node the same rank as before, and a cycle still throws the same exception. A\nloop over 50,000 maps now closes, and a value sent through it arrives.\n\nFixed: a start hook can now register a start hook. Before, the registration threw \"Collection was modified\". A hook\nregistered from inside a hook runs from the next transaction on.\n\nFixed: work queued from a last action no longer leaks into the next transaction. Before, a step queued there ran at the\nstart of the next transaction, and a send or a sample was silently dropped. The transaction now fails with an\nInvalidOperationException that says so. Nothing in this library's own last actions does this.\n\nFixed: a send no longer throws NullReferenceException when the cleanup thread releases a merge or a lift that nothing\nholds while the send unlinks it. An input of such a stream that fires unlinks it at the end of the transaction, and the\nunlink read the list of its links two times while the release set that list to null. The unlink now reads each link\nonce, and the release no longer clears the links, which the collector removes with the node.\n\nFixed: a long chain of derived streams or cells, such as a left fold of Map, Lift, or SwitchC, no longer ends the\nprocess with a stack overflow when it disconnects, connects again, or is read. Each of those walks went one call deeper\nfor each node, so a chain of about 2,000 nodes overflowed the stack on the first send after it was built. The reads\ninclude a lazy sample of a disconnected chain, and a sample of a chain in the transaction that builds it. Each walk now\nruns in a loop past a fixed depth, and a chain of 20,000 nodes works on a thread with 256 KB of stack. A read of a\ndisconnected cell also visits each node once, where layers that share their inputs made it visit every path.\n\nAdded: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. A project on .NET 8 or later now takes it\nin place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0 build.\n\nAdded: the net8.0 build is marked as compatible with trimming and native AOT, with the metadata IsTrimmable and\nIsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now trims this one too. The\nnet472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no trim, AOT, or single-file analyzers for\nthem. A native AOT publish that roots the assembly reports IL3054 on generic expansions that the compiler stopped,\nbecause MaybeInternal<T> nests inside itself with no limit that the compiler can prove, and the code of an expansion\nthat stopped throws if it runs. A root makes the compiler follow each method of each expansion, and an app does not: the\npublish of an app that uses Gate, Calm, Snapshot, Accum, Collect, OrElse, Merge, Hold, Lift, Updates, and Listen\nreported none.\n\nAdded: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into\nthe source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its\nmetadata gives the URL of the repository.\n\nEarlier versions: https://github.com/MorseCode-Software/SodaFlow/blob/main/src/SodaFlow.Core/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#repository",
+    "commit": "b035191bb445399c93b17a0b7b3fb4561ab838ac",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/SodaFlow"
+  },
+  "title": "SodaFlow Core for .NET",
+  "verbatimVersion": "6.0.0",
+  "version": "6.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/.netframework4.7.2/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/net6.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/net8.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#dependencygroup/.netstandard2.0/system.valuetuple",
+          "@type": "PackageDependency",
+          "id": "System.ValueTuple",
+          "range": "[4.6.2, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#SodaFlow.Core.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 11431,
+      "fullName": "SodaFlow.Core.nuspec",
+      "length": 32773,
+      "name": "SodaFlow.Core.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 424,
+      "fullName": "README.md",
+      "length": 774,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#SodaFlow.png",
+      "@type": "PackageEntry",
+      "compressedLength": 13741,
+      "fullName": "SodaFlow.png",
+      "length": 14813,
+      "name": "SodaFlow.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/net472/SodaFlow.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 124690,
+      "fullName": "lib/net472/SodaFlow.Core.dll",
+      "length": 261632,
+      "name": "SodaFlow.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/net472/SodaFlow.Core.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27266,
+      "fullName": "lib/net472/SodaFlow.Core.xml",
+      "length": 156914,
+      "name": "SodaFlow.Core.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/net6.0/SodaFlow.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 130478,
+      "fullName": "lib/net6.0/SodaFlow.Core.dll",
+      "length": 267776,
+      "name": "SodaFlow.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/net6.0/SodaFlow.Core.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27266,
+      "fullName": "lib/net6.0/SodaFlow.Core.xml",
+      "length": 156914,
+      "name": "SodaFlow.Core.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/net8.0/SodaFlow.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 130421,
+      "fullName": "lib/net8.0/SodaFlow.Core.dll",
+      "length": 267264,
+      "name": "SodaFlow.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/net8.0/SodaFlow.Core.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27266,
+      "fullName": "lib/net8.0/SodaFlow.Core.xml",
+      "length": 156914,
+      "name": "SodaFlow.Core.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/netstandard2.0/SodaFlow.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 128296,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.dll",
+      "length": 265216,
+      "name": "SodaFlow.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#lib/netstandard2.0/SodaFlow.Core.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27266,
+      "fullName": "lib/netstandard2.0/SodaFlow.Core.xml",
+      "length": 156914,
+      "name": "SodaFlow.Core.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.25.32/sodaflow.core.6.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12991,
+      "fullName": ".signature.p7s",
+      "length": 12991,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "frp",
+    "reactive",
+    "functional-reactive-programming",
+    "cell",
+    "stream"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

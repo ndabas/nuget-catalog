@@ -1,0 +1,210 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "84e9093d-b1b4-4bce-b1dc-0ffde02328c4",
+  "catalog:commitTimeStamp": "2026-12-08T00:24:53.4473073Z",
+  "created": "2026-12-08T00:21:00.007Z",
+  "description": "SodaFlow Functional - Functional constructs for C#.",
+  "iconFile": "SodaFlow.png",
+  "id": "SodaFlow.Functional",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-08T00:24:42.373Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "i2OV3m/szMmMrtI73dTO07dDs53EE3lGEejQXLD4XMVGFp0t6BMzd8RpCaFQVYJinJN8Cu/NzTWWF5UxS+tyjA==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 554364,
+  "projectUrl": "https://github.com/MorseCode-Software/SodaFlow",
+  "published": "2026-12-08T00:21:00.007Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "4.0.0\n\nUpgrading from an earlier major version: https://morsecode-software.github.io/SodaFlow/docs/upgrading.html lists each\nchange to make, for this package and the others.\n\nBREAKING: a default Either holds no case. Before, default(Either<T1, T2>), and with it an Either that was never\nassigned, such as a field or an array slot, matched as the first case with the default value of T1, which for a\nreference type handed null to onFirst without a warning. The case index is now 1-based, so the zero an unassigned\nstruct carries means no case, and Match throws InvalidOperationException for it; every other member that reads the\nvalue goes through Match, so it throws too. A default instance is equal to a default instance and to nothing else,\nand its hash code is that of no case. Code that read a default on purpose and expected the first case has to make the\nvalue with First instead. Maybe<T> already had a safe default, None, and the two structs now agree. The tests that\npinned the old behavior now pin the throw.\n\nBREAKING: TryParseEnum and TryParseDefinedEnum constrain TEnum to struct, Enum, where they took any struct.\nEnum.TryParse throws ArgumentException for a struct that is not an enumeration, so \"1\".TryParseEnum<int>() and\n\"1\".TryParseDefinedEnum<DateTime>() threw at run time, where a Try method should answer no value. Such a call is now a\ncompile error. A call with an enumeration type compiles and parses as before, so the only code this breaks is code that\nalready threw. TryParseDefinedEnum also stops boxing on the net6.0 and net8.0 builds: its check that the enumeration\ndeclares the parsed value now calls the generic Enum.IsDefined, which .NET 5 added. Each parse that found a value\nallocated 24 bytes on .NET 6 and .NET 10, and now allocates nothing. The net472 and netstandard2.0 builds have no\ngeneric Enum.IsDefined, so they still box the value once for each parse that finds one.\n\nBREAKING: Either.EitherFirst<T> through Either.EitherEighth<T>, the types that Either.First through Either.Eighth give,\nare readonly structs, where each was a sealed class. Thus, Either<int, string> e = Either.First(42), the short form that\nthe documentation recommends, no longer makes an object only to convert it at once. The conversions, the inference, and\nthe target typing do not change, so code that uses the short form compiles as it is, and code that names a marker type\ncompiles too, unless it compares a marker with null. A change from a class to a struct breaks binary compatibility, so\nan assembly that was compiled against an earlier version must be compiled again. A struct has a default value, so\ndefault(Either.EitherFirst<T>) now exists, and it converts to the first case with the default value of T; before, a null\nmarker threw NullReferenceException at the conversion. The NoneType of Maybe.None was already a struct. The object was\n24 bytes. A test that makes each of the eight markers allocated 24 bytes for each on .NET 6 and on .NET 10, and .NET\nFramework has no stack allocation of objects. Fully optimized code on .NET 10 can avoid the object, because that JIT can\nput it on the stack once it inlines the conversion. Measured on .NET 10 with the JIT's stack allocation of objects\nturned off, a construction with Either.First took 5.2 to 6.7 ns and 24 bytes, and now takes no measurable time and\nallocates nothing, as a construction with Either<int, int>.First does. On .NET Framework 4.7.2, at full optimization,\nthe same construction took 2.1 to 2.3 ns and 24 bytes, and now takes no measurable time and allocates nothing.\n\nFixed: ToString on a default Either no longer throws. It went through Match, which throws for a default instance since\nthe change above, so string interpolation, string.Join, a log line, the debugger, and the message of a failed\nassertion all met an InvalidOperationException in place of a description, and the assertion lost its expected value\nand its place. ToString now gives {Invalid: default Either} for a default instance, and names the case held as before\nfor every other value. A default Either holds no case and is not a valid value, unlike the None of a Maybe<T>, so the\ntext says that it is invalid and does not look like a case. Match and the members that read the value still throw.\n\nAdded: overloads of Match, MatchVoid, MatchSome, MatchNone, and Map on Maybe<T>, and of Match and MatchVoid on every\nEither, that take a state as their first argument and hand it to whichever function runs. A lambda that reads a local\ncaptures it, and the compiled code makes a closure for the local and a delegate for each lambda on every call. For a\nMatch on a Maybe<int> with two such lambdas that is 152 bytes a call on .NET Framework 4.7.2. On .NET 10 the same call\nmeasured 152 bytes in a loop under the default tiered compilation, and 24 bytes with tiered compilation off and under\nBenchmarkDotNet. The 24 bytes is the closure alone, so the two delegates no longer reach the heap there. That help does\nnot reach every match: Map with one such lambda allocates 88 bytes on both runtimes, and MatchVoid on an Either of eight\nwith eight lambdas that capture an object allocates 512. With the value passed as the state and the lambdas marked\nstatic, each of these calls allocates nothing on either runtime. A static lambda cannot read a local, so the compiler\nkeeps a capture from coming back. Pass a tuple when the functions need more than one value. Each new overload takes one\nargument more than the one it sits beside, so no existing call changes meaning. MatchWithStateBenchmarks in\nSodaFlow.Benchmarks measures each pair.\n\nFixed: Maybe<T>.CompareTo allocated two closures on every call. It was two nested Match calls, and each one captured a\nvalue. A sort calls it about n log n times, so sorting 100,000 Maybe<int> values on .NET 10 took 45.5 ms and allocated\n396 MB. CompareTo now reads the two fields directly and allocates nothing. The same sort takes 6.1 ms, a little under\nthe 6.6 ms that sorting the same values as Nullable<int> takes. On .NET Framework 4.7.2 it went from 46.4 ms and 402 MB\nto 9.4 ms and no allocation. The ordering is unchanged. MaybeCompareBenchmarks in SodaFlow.Benchmarks measures it.\n\nFixed: the other members of Maybe<T> that took a lambda allocated on every call. Map, Bind, MatchVoid, MatchSome,\nMatchNone, ValueOr with a value, ValueOrThrow, both OrElse, the three Lift, MapAsync, WhereAsync, and the IMaybe\nmembers each went through Match with a lambda that captured an argument, so each call allocated a closure and a\ndelegate, and Map, the action members, and Lift allocated two or more. Every member now reads the fields through one\ninternal TryGetValue, and allocates nothing. Match is unchanged, and the public surface does not change: there is\nstill no way to read the value without answering both cases. Measured on a Maybe<int> with a value, .NET 10: Map 13.0\nns and 112 bytes to 0.6 ns and nothing, MatchSome 13.2 ns and 112 bytes to 0.1 ns and nothing, MatchVoid 18.2 ns and\n176 bytes to 0.4 ns and nothing, Lift of two 38.3 ns and 328 bytes to 1.7 ns and nothing. On .NET Framework 4.7.2, Map\n26.2 ns and 177 bytes to 5.2 ns and nothing, and Lift 65.1 ns and 457 bytes to 9.8 ns and nothing. MaybeBenchmarks in\nSodaFlow.Benchmarks measures them. Maybe<T> is also a readonly struct now, as Unit already was, so a call on a\nreadonly field or on None no longer copies the value first. The members read the same fields in the same order, so a\ncontained null still reaches the function, and a function for the other case still does not run.\n\nFixed: MaybeMonad.SelectMany and MaybeMonad.Where, the two members a query expression over a Maybe<T> calls, still\nallocated. SelectMany went through two nested Bind calls whose lambdas captured the transformation, the collation, and\nthe first value, so a query with two from clauses allocated two closures and two delegates, and Where captured its\npredicate in one. Both now read the value through TryGetValue, as the members above do, and allocate nothing; the\nresults are unchanged, and the predicate still does not run without a value. Measured on .NET 10: a query from two\nmaybes 27.1 ns and 256 bytes to 7.7 ns and 64 bytes, Where 10.1 ns and 88 bytes to 1.0 ns and nothing, and a query\nwith a where clause between two from clauses 39.7 ns and 344 bytes to 9.6 ns and 64 bytes. On .NET Framework 4.7.2,\n36.4 ns to 14.2 ns, 17.6 ns to 5.7 ns, and 55.2 ns to 21.2 ns. The 64 bytes that remain on the two queries are the\ndelegate the query expression itself makes for a lambda that reads an instance field, which no library change can\nremove; a query over locals or statics has none.\n\nChanged: AllSomeOrNone stops at the first entry with no value, and does not read the entries after it. The overload with\na function stops in the same way, so the function does not run on the elements after the first one for which it gives no\nvalue. In 3.0.2 both read the whole source. They ran the function on each element and kept values that the result then\ndiscarded, and on a source with no end they never returned, also after an entry with no value. The result is the same. A\nsource or a function with side effects now sees only the entries up to the first that has no value.\n\nFixed: the action and map members of every Either allocated on every call, and the untyped interface members did too.\nMatchVoid wrapped each action in a closure, one per case, so a call on an Either of eight allocated eight; each\nMapFirst through MapEighth captured its function in a closure; and IEitherOfTwo.Match through IEitherOfEight.MatchVoid\nwrapped each function or action again. Each of them is now a switch on the case index, the shape Match already had,\nwith the no-case throw in its default arm, so a default instance still throws from every member. Match, Swap, IsFirst,\nTryGetFirst, and ToString were already free. MatchAsyncVoid and the untyped MatchAsyncVoid are a switch too, and the\nparagraph after this one says how they still turn a synchronous throw into a faulted task. Every Either is also a\nreadonly struct now, as Maybe<T> is, so a call on a readonly field or a static readonly value no longer copies the\nstruct, which for an Either of eight is nine fields. Measured on an Either holding its first case, .NET 10: MatchVoid of\ntwo 22.6 ns and 176 bytes to 0.5 ns and nothing; MapFirst of two 7.3 ns and 24 bytes to 1.2 ns and nothing; MatchVoid of\neight 82.0 ns and 704 bytes to 43.6 ns and 512 bytes, where the bytes that remain are the benchmark's own eight\ndelegates for lambdas that capture a counter; MapFirst of eight 16.8 ns and 88 bytes to 5.3 ns and nothing. On .NET\nFramework 4.7.2, MatchVoid of eight 130.3 ns and 1220 bytes to 41.4 ns and 514 bytes, and MapFirst of eight 32.8 ns and\n88 bytes to 15.0 ns and nothing. EitherBenchmarks in SodaFlow.Benchmarks measures them.\n\nFixed: the asynchronous matches without a result allocated for every action, also for the ones that did not run.\nMatchAsyncVoid on Maybe<T> and on every Either, MatchSomeAsync and MatchNoneAsync on Maybe<T>, and the untyped forms of\neach on IMaybe and on IEitherOfTwo through IEitherOfEight wrapped each action in ToAsyncFunc before the match chose\none. That is a closure and a delegate, 88 bytes, for each action. Each now chooses the case first and gives only that\naction to one async method. That method still turns a throw of the action before it gives a task into a fault on the\ntask that the call gives, so the call does not throw. MatchSomeAsync on no value and MatchNoneAsync on a value run\nnothing and give a completed task. A default Either still throws from the call. Measured on .NET 10 with static\nlambdas that give a completed task, for each call: MatchSomeAsync on no value, MatchNoneAsync on a value, and\nMatchAsyncVoid on a Maybe<T> or on an Either of two, 176 bytes to nothing; MatchAsyncVoid on an Either of eight, 704\nbytes to nothing.\n\nFixed: the ToAsyncFunc overloads awaited the action without ConfigureAwait(false), so the continuation that gives\nUnit.Value went back to the caller's synchronization context. A caller on a single-threaded context, such as a UI\nthread, that blocked on the task from MatchAsyncVoid, or from a wrapper of its own, with an action that completed on\nanother thread, never got that continuation and hung. The wrappers now stay off the caller's context, as the rest of\nthis package already did. A caller that awaits the task sees no change, because its own await decides where it\ncontinues. The build now fails on an unconfigured await in library code, so the omission cannot come back.\n\nAdded: overloads of Map and Lift on Lazy<T>, for two, three, and four inputs, that take a LazyThreadSafetyMode, as the\nconstructor of Lazy<T> does. The forms with no mode still make their result as new Lazy<T>(valueFactory) does, with\nExecutionAndPublication, so the result keeps an exception from the function and each read after it throws that exception\nagain. Pass LazyThreadSafetyMode.PublicationOnly for a result that runs the function again after a throw.\n\nAdded: a net8.0 build, beside the net472, net6.0, and netstandard2.0 builds. It compiles the same source. A project on\n.NET 8 or later now takes it in place of the net6.0 build, and a project on .NET 6 or .NET 7 still takes the net6.0\nbuild.\n\nAdded: the net8.0 build is marked as compatible with trimming and native AOT. The build of the package runs the trim,\nAOT, and single-file analyzers on it and fails on a report. The assembly carries the metadata IsTrimmable and\nIsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now trims this one too. The\nnet472, net6.0, and netstandard2.0 builds are not marked, because the SDK has no such analyzers for them. The analyzers\nreported IL2091 where LazyExtensionMethods makes a Lazy<T>. The class suppresses that report, in the assembly so that\nthe trimmer of an app reads it too. Each Lazy<T> there gets a value factory, so it never uses the parameterless\nconstructor that the annotation of Lazy<T> asks the trimmer to keep.\n\nAdded: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A debugger can step into\nthe source with no symbol server, and a stack trace on .NET shows line numbers. The package has a readme, and its\nmetadata gives the URL of the repository.\n\nEarlier versions: https://github.com/MorseCode-Software/SodaFlow/blob/main/src/CSharp/SodaFlow.Functional/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#repository",
+    "commit": "b035191bb445399c93b17a0b7b3fb4561ab838ac",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/SodaFlow"
+  },
+  "title": "SodaFlow Functional for C#",
+  "verbatimVersion": "4.0.0",
+  "version": "4.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#SodaFlow.Functional.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 5869,
+      "fullName": "SodaFlow.Functional.nuspec",
+      "length": 15911,
+      "name": "SodaFlow.Functional.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 428,
+      "fullName": "README.md",
+      "length": 821,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#SodaFlow.png",
+      "@type": "PackageEntry",
+      "compressedLength": 13741,
+      "fullName": "SodaFlow.png",
+      "length": 14813,
+      "name": "SodaFlow.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/net472/SodaFlow.Functional.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 89659,
+      "fullName": "lib/net472/SodaFlow.Functional.dll",
+      "length": 227840,
+      "name": "SodaFlow.Functional.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/net472/SodaFlow.Functional.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 36644,
+      "fullName": "lib/net472/SodaFlow.Functional.xml",
+      "length": 515644,
+      "name": "SodaFlow.Functional.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/net6.0/SodaFlow.Functional.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 94979,
+      "fullName": "lib/net6.0/SodaFlow.Functional.dll",
+      "length": 233984,
+      "name": "SodaFlow.Functional.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/net6.0/SodaFlow.Functional.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 36098,
+      "fullName": "lib/net6.0/SodaFlow.Functional.xml",
+      "length": 513025,
+      "name": "SodaFlow.Functional.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/net8.0/SodaFlow.Functional.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 94984,
+      "fullName": "lib/net8.0/SodaFlow.Functional.dll",
+      "length": 233472,
+      "name": "SodaFlow.Functional.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/net8.0/SodaFlow.Functional.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 36098,
+      "fullName": "lib/net8.0/SodaFlow.Functional.xml",
+      "length": 513025,
+      "name": "SodaFlow.Functional.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/netstandard2.0/SodaFlow.Functional.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 93280,
+      "fullName": "lib/netstandard2.0/SodaFlow.Functional.dll",
+      "length": 231424,
+      "name": "SodaFlow.Functional.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#lib/netstandard2.0/SodaFlow.Functional.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 36644,
+      "fullName": "lib/netstandard2.0/SodaFlow.Functional.xml",
+      "length": 515644,
+      "name": "SodaFlow.Functional.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.00.24.53/sodaflow.functional.4.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12992,
+      "fullName": ".signature.p7s",
+      "length": 12992,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "frp",
+    "reactive",
+    "functional-reactive-programming",
+    "cell",
+    "stream"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

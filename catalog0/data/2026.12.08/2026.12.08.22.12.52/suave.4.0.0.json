@@ -1,0 +1,138 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Ademar Gonzalez",
+  "catalog:commitId": "9f50aca5-e3fe-4cc7-b126-327fa4fe01f5",
+  "catalog:commitTimeStamp": "2026-12-08T22:12:52.4975107Z",
+  "created": "2026-12-08T22:08:09.31Z",
+  "description": "Suave is a simple web development F# library providing a lightweight web server and a set of combinators to manipulate route flow and task composition.",
+  "iconUrl": "https://raw.githubusercontent.com/SuaveIO/resources/master/images/head_trans.png",
+  "id": "Suave",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-08T22:12:52.133Z",
+  "licenseExpression": "Apache-2.0",
+  "licenseUrl": "https://licenses.nuget.org/Apache-2.0",
+  "listed": true,
+  "packageHash": "pq6qX92ukLi34U+7GhmXCd71z6q3dlNem9Ch7RpNo789gz1dfCzeaiAvxezoec+4YMqBiqgvZ+jlyDEg9DznlQ==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 924042,
+  "projectUrl": "https://suave.io",
+  "published": "2026-12-08T22:08:09.31Z",
+  "releaseNotes": "Breaking change:** responses built by web parts (`Bytes` content, e.g. `OK`) are no longer compressed by default. Opt a response in with the new `Writers.compress`, or set `Compression.compressDynamicResponses &lt;- true` to compress every compressible response as before. Compressing a response that holds a secret (a CSRF token, session data) next to text the client chose lets an attacker who sees the encrypted response sizes recover the secret (BREACH). Files served by `Files`/`browse` are still compressed according to the MIME type map. The compression section of the configuration docs explains the attack and replaces an example that set `Content-Encoding: gzip` on an uncompressed body\nBreaking change:** Suave's session and auth cookies use a new sealed format, and **every existing cookie stops working**: users are logged out once (`authenticateWithLogin` redirects them to the login page, `authenticated` issues a new session, `stateful` starts an empty state). The new format, `Crypto.seal`/`Crypto.unseal`:\nderives separate AES-256 and HMAC-SHA256 keys from the server key with HKDF, instead of using the server key for both;\nbinds each value to its cookie's name, so the value of one cookie (`st`) is no longer accepted as another (`auth`);\nseals an expiry inside the value, checked on every read: the cookie's `MaxAge`, or for browser-session cookies `Cookie.sessionLifetime` (default 1 day). A copied or stolen value used to work for ever, even after the cookie had expired or the user had logged out; it now stops working at that expiry. Each request through `cookieState` (`authenticate`, `stateful`) seals the cookie again, so the expiry slides while the session is in use (`Cookie.refreshCookies` still re-sends the value as is);\nno longer compresses the data before encrypting it, which could leak data an attacker partly controls through the cookie's length.\nLogging out still cannot revoke a copy made before it; keep `MaxAge` and `sessionLifetime` short, or keep server-side session state, when that matters. `Crypto.secretbox`/`secretboxOpen` are unchanged for code that uses them directly. `Crypto.SecretboxDecryptionError` has a new case, `ExpiredMessage`\nFix the HTTP/2 HPACK dynamic table: entries are evicted to keep the table within its size, on the decoding side too (RFC 7541 §4.4). The decoder never evicted and the encoder compared the size with the number of slots, so once a connection had carried enough headers the decoder's table no longer matched the client's and later requests decoded with the wrong headers. A dynamic table size update from the client is applied (it was ignored), and an entry larger than the table empties it\nFix HTTP/2 requests with a Huffman-coded header longer than 4 KiB (a large cookie) failing the whole connection with COMPRESSION_ERROR: Huffman strings were decoded into a fixed 4 KiB buffer\nAn HTTP/2 SETTINGS frame updates only the settings it carries (RFC 9113 §6.5.3); each frame used to reset the settings it did not list to their defaults\nMalformed HTTP/2 frames get the error code RFC 9113 gives them instead of INTERNAL_ERROR: padding as long as the payload, or a HEADERS frame too short for its priority block, is a PROTOCOL_ERROR, and a GOAWAY shorter than 8 bytes a FRAME_SIZE_ERROR\nHTTP/2 response headers larger than the client's `SETTINGS_MAX_FRAME_SIZE` are sent as a HEADERS frame followed by CONTINUATION frames; they went out as one oversized frame, which clients reject. Responses to HEAD, and 1xx, 204 and 304 responses, are sent without a body over HTTP/2\n`multipart/form-data` request bodies are parsed over HTTP/2 too: `request.files` and `request.multiPartFields` are filled as over HTTP/1.1 (files go to temp files, or to `filePartSink`, and temp files are deleted once the response is written). They were always empty; the raw body is still in `request.rawForm`\nSecurity: a corrupt session or state cookie no longer answers every request that carries it with 500. A value that is not valid cookie encoding, or is shorter than its HMAC (which made `Crypto.secretboxOpen` throw), is now treated like any cookie that fails to decrypt\nBehaviour change:** `Authentication.authenticateWithLogin` redirects to the login page, clearing the cookie, when the auth cookie cannot be read (corrupt, or sealed with another server key); it answered 400 with the decryption error in the body. Its cookie is now `Secure` when the request arrived over HTTPS (it was never Secure); behind a TLS-terminating proxy use `authenticate` with `secure = true`. `HttpContext.sessionId` returns `None` for data that is not an auth session instead of throwing\nBehaviour change:** `State.CookieStateStore.stateful` starts an empty state when the state cookie cannot be read, as when there is none; it answered 400 with the decryption error in the body\nBehaviour change:** response compression only applies to compressible content: `text/*`, JSON, XML, JavaScript, `+json`/`+xml` types and WebAssembly (a response without a Content-Type is Suave's default `text/html`). Images, audio, video, archives and fonts are sent as they are, and so is a response that already has a `Content-Encoding`; both used to be gzipped. `Compression.isCompressibleContentType` is the rule\nSecurity: a compressible response carries `Vary: Accept-Encoding` (unless its own `Vary` covers it), also when this client gets it uncompressed, so a shared cache cannot hand the gzipped body to a client that did not ask for it, or the plain body to every client\n`Accept-Encoding` q-values are honoured (RFC 9110 §12.5.3): `gzip;q=0` means no gzip, and gzip or deflate is chosen by the higher q-value (gzip on a tie); `*` stands for a coding not named. The first listed coding used to win whatever its q-value\nBehaviour change:** `RateLimit.defaultKeyExtractor` and `trustedProxyKeyExtractor` key IPv6 clients by their /64 prefix (`RateLimit.addressKey`), the block a single subscriber is usually given; keyed per address, such a client could take a fresh limit for each of its addresses\nSecurity: `RateLimit.trustedProxyKeyExtractor` parses forwarded addresses with a port (`203.0.113.9:5678`, `[2001:db8::1]:443`) and stops at an entry it cannot parse, keying by the connection. Such an entry used to be skipped, so an address the client had written further left in `X-Forwarded-For` became its key\nSecurity: rate limiter memory is bounded. Entries are dropped once they are equivalent to new ones (a window, or a full bucket refill), swept every minute instead of kept for an hour, and one `rateLimit` WebPart tracks at most `RateLimit.maxTrackedKeys` keys (default 100,000): past it, new keys share one limit until expired entries make room\nSecurity: HTTP/1.1 request framing is strict, so a front proxy and Suave cannot read the same bytes as different requests (request smuggling). `Transfer-Encoding: chunked` request bodies are now decoded into `rawForm` (chunk extensions and trailers are discarded, the decoded size is bounded by `maxContentLength`); they used to be ignored, and their bytes were parsed as the next request on the connection. A request carrying both `Transfer-Encoding` and `Content-Length`, `Transfer-Encoding` in an HTTP/1.0 request, a malformed chunk, or a `Content-Length` that is not plain digits (`+5`, `-1`, `5x`) or whose repeated values differ is answered with 400 and the connection is closed (a malformed value used to close the connection without a response, and repeated values used the first one). A `Transfer-Encoding` other than `chunked` gets 501, and a chunked `multipart/form-data` body gets 411\nSecurity: `multipart/form-data` bodies are read within their `Content-Length`. The parser read up to delimiters wherever they were, so a request declaring a small length could stream an unbounded file or field to the server, or run into the next request; such a body is now answered with 400. Whatever follows the closing delimiter within the body (an epilogue, or no CRLF at all) is skipped\nSecurity: the header lines of a request (and of a multipart part, and chunked trailers) are limited to `Globals.maxRequestHeaderBytes` in total (default 64 KiB) and answered with `431 Request Header Fields Too Large` beyond it; a client could send header lines without end. A header line longer than the 8 KiB line buffer also gets 431 instead of 414\nSecurity: idle and slow HTTP/1.x connections are closed. A connection waiting for its next (or first) request is closed after `Globals.keepAliveTimeout` (default 2 minutes), and one that has started sending a request head must finish it within `Globals.requestHeadTimeout` (default 30 seconds); there was no limit, so silent or trickling clients could hold connections open indefinitely. Request bodies and connections switched to WebSocket or HTTP/2 are not affected. Both apply to every server in the process; set them before starting the server, and use `Timeout.InfiniteTimeSpan` to disable one\nSecurity: `Proxy.proxy` only forwards a request whose target is a path (starts with `/`). The target was appended to the upstream's address as given, so `GET @evil.example/x` was forwarded to `http://backend@evil.example/x`, a host the server chose for the client. A target that is not a path, or that contains a backslash (raw or `%5C`, which `Uri` and some upstreams treat as `/`) or a `#`, is answered with 400, and the URI built from it must still name the upstream's host and lie under its path\nSecurity: a response header whose name is not a token, or whose value or the status reason phrase contains CR, LF or NUL, is no longer written: a value built from request data could end its line and add headers, or a whole second response. The response is replaced by the configured `errorHandler`'s answer to an `ArgumentException` that names the header (`defaultErrorHandler` answers 500), or by a bare 500 when that answer is invalid too\nSecurity: `Files.dir` HTML-encodes file names in directory listings, so a file named `&lt;img src=x onerror=...&gt;` no longer runs script in the visitor's browser. `Redirection.redirect` and `see_other` HTML-encode the location in their HTML body. `Files.dir` also lists directories with attributes such as hidden (on Unix, names starting with `.`); they used to make the listing fail\nSecurity: a WebSocket connection is failed with close code 1002 (protocol error) when a client frame is unmasked, has a reserved bit set (no extension is negotiated), uses a reserved opcode, or is a control frame that is fragmented or over 125 bytes (RFC 6455 §5.1-5.5). An unmasked frame used to be read as if its first four payload bytes were the mask\nSecurity: HTTP/1.x request bodies have a deadline. A client has `Globals.requestBodyTimeout` (default 30 seconds) to start sending the body once the head has been read, and each byte it sends extends that by 1/`Globals.minRequestBodyDataRate` seconds (default 240 bytes per second), so a large upload over a slow link completes while a client that stalls or trickles its body is disconnected; there was no limit, so a request declaring a large `Content-Length` could hold a connection open indefinitely. Set the rate to 0 to make `requestBodyTimeout` a limit on the whole body, or the timeout to `Timeout.InfiniteTimeSpan` to disable it\nSecurity: `Globals.maxConnections` limits the connections each binding serves at once. At the limit the binding stops accepting, and new clients wait in the listen backlog until a connection closes, instead of each new connection allocating another connection object and its buffers without bound (`maxOps` only sizes the pool that is allocated up front). Defaults to 0, no limit; set it before starting the server\nSecurity: HTTP/2 frames longer than the advertised `SETTINGS_MAX_FRAME_SIZE` (16 KiB) are refused with GOAWAY(FRAME_SIZE_ERROR) from their 9-byte header; the declared length, up to 16 MiB, used to be allocated and read before it was checked\nSecurity: HTTP/2 request bodies are bounded by `maxContentLength`, as HTTP/1.1 ones are. A body (or declared `content-length`) over it is answered with 413 and the stream is reset with NO_ERROR, without running the web part; DATA frames were buffered without limit\nSecurity: HTTP/2 connections advertise and enforce `SETTINGS_MAX_CONCURRENT_STREAMS` (`Http2.maxConcurrentStreams`, default 100); there was no limit. A stream the client has reset still counts while its handler runs, so opening and resetting streams (the \"rapid reset\" attack, CVE-2023-44487) cannot run more handlers at once; a stream beyond the limit is refused with RST_STREAM(REFUSED_STREAM). A connection is closed with GOAWAY(ENHANCE_YOUR_CALM) when, within `Http2.abuseWindow` (10 seconds), its client resets or has refused more than `Http2.maxStreamResetsPerWindow` streams (200), or sends more than `Http2.maxNoProgressFramesPerWindow` (1000) frames that make no progress: PING, SETTINGS, PRIORITY, unknown frame types, and empty DATA or CONTINUATION frames (CVE-2019-9512, CVE-2019-9515, CVE-2019-9518, CVE-2024-27316)\nSecurity: an HTTP/2 handler still running when its connection ends can no longer write frames; they could reach the socket of the next client to reuse the pooled connection. Closed streams are removed from the connection's stream table once their handler has finished (each kept its request body buffer for the life of the connection), and the table is safe to use from response writers while the read loop updates it\nSecurity: an HTTP/2 request header value containing CR, LF or NUL resets the stream with PROTOCOL_ERROR (RFC 9113 §8.2.1), and HTTP/2 responses go through the same header check as HTTP/1.1 ones (a header name that is not a token, or CR, LF or NUL in a value, gets the error handler's response or a bare 500)\nBehaviour change:** `request.path` decodes percent-escapes only (`Uri.UnescapeDataString`); `+` stays `+`. It used `WebUtility.UrlDecode`, which turned `+` into a space, so `/c++` became `/c  ` and files with `+` in their name were not found. A path that should contain a space arrives as `%20`\nBehaviour change:** a request that no web part handles (the application returns `None`) is answered with `404 Not Found`, and the connection is kept alive as for any other response; the connection used to be closed without a response. HTTP/2 already answered 404\nBehaviour change:** `maxConnectionAgeSeconds` defaults to 0, which turns the health checker's age limit off. It closed every connection 5 minutes after it was accepted, whatever it was doing, so downloads and long-running responses were cut off; idle and slow clients are now closed by `Globals.keepAliveTimeout`, `requestHeadTimeout` and `requestBodyTimeout`. Set it to restore an age limit\nBehaviour change:** `Files.dir` leaves dot-files and dot-directories (`.env`, `.git`) out of directory listings\nA web part that sets `Connection: close` on its response now has the connection closed after it; only the request's `Connection` header was consulted, so the client was told the connection would close while the server kept it open\n`request.host` handles bracketed IPv6 literals: `[::1]` was returned as `[:`. With a port (`[::1]:8080`) it is `[::1]`, as before\nA `304 Not Modified` is sent without `Content-Length` (it carried `Content-Length: 0`, which a cache may apply to the stored response, RFC 9110 §8.6), and no body is written for 1xx, 204 and 304 responses\nConditional requests for files follow RFC 9110 §13.1.3: `If-Modified-Since` is ignored when the request also has `If-None-Match`, and when its date is invalid (which was answered with 400). `If-Range` is supported: when it names another date or a weak entity tag, a `Range` request is answered with the whole file (200) instead of a slice of what may be a newer version\nThe connection tracker behind the health checker and the request deadlines is keyed on the connection object instead of its identity hash code, which is not unique: on a collision a connection went untracked, escaping the deadlines, or untracked another one\nA request line whose version is not `HTTP/x.y` is answered with 400 when HTTP/2 is disabled; the HTTP/2 GOAWAY it gets otherwise (for h2spec) only makes sense with HTTP/2 on\nServer-side diagnostics (`[Conn:...]` and `[HealthChecker]` verbose messages, HTTP/2 stream failures) go through `Globals.writeMessage` instead of `Console`/`eprintfn`; best-effort HTTP/2 GOAWAY failures are only reported with `Globals.verbose`\n`Cookie.parseCookies` keeps cookies with one-character names (`a=1` was dropped), `Cookie.parseResultCookie` keeps `=` in values (base64 padding was cut off), and the subprotocols in `Sec-WebSocket-Protocol` are trimmed before being offered to `handShakeWithSubprotocol`'s chooser (`chat, superchat` offered `\" superchat\"`)\nBehaviour change:** a header name that is not a token, which includes whitespace before the colon (`Content-Length : 5`) and folded continuation lines starting with a space or tab, is answered with 400 instead of being stored under a name with spaces in it (RFC 9112 §5.1, §5.2)\n`Expect: 100-continue` is matched case-insensitively, and the `100 Continue` is only sent for a request with a body that is within `maxContentLength`; an oversized `Content-Length` gets 413 before the client is asked to send it\n`Filters.logFormat` and `logFormatStructured` write the hour on the 24-hour clock (`HH`) as the Apache/NCSA common log format requires; they used `hh` with no AM/PM, so a request at 20:25 UTC was logged as `08:25`\nBehaviour change:** the `logFormat`/`logFormatStructured` timestamp ends in `+0000` instead of `Z` (the time is always UTC), so common-log-format parsers such as GoAccess and AWStats read it without a custom format\nBehaviour change:** `logFormat` and `logFormatStructured` log the connection's remote address (`ctx.clientIp false []`) instead of `ctx.clientIpTrustProxy`, which took it from `X-Forwarded-For`/`X-Real-IP` and let any client write any address into the access log. Behind a reverse proxy the log now shows the proxy's address; log `ctx.clientIpTrustProxy` yourself if the proxy is trusted to set those headers\n`WebSocket.handShake`, `handShakeTask` and `handShakeWithSubprotocol` return a context whose response is the `101 Switching Protocols` (with its `Upgrade`, `Connection`, `Sec-WebSocket-Accept` and `Sec-WebSocket-Protocol` headers) that was sent, so a logging WebPart wrapped around them logs 101 instead of the default 404. Nothing more is written to the connection after the upgrade\nFix HTTP/1.1 connections being closed after a request whose `Connection` header named any option other than `keep-alive` (e.g. `Connection: x-private` or `Connection: keep-alive, TE`). The whole header value was compared to `keep-alive`, so the server closed the connection without sending `Connection: close`; pooling clients such as .NET `HttpClient` reused it and the next request failed with \"The response ended prematurely\" (GETs are retried, POST/PUT/PATCH were not). `Connection` is now read as a comma-separated, case-insensitive list (RFC 9112 §9.3): an HTTP/1.1 connection persists unless it lists `close`, an HTTP/1.0 one only if it lists `keep-alive`. A response to an HTTP/1.1 request that asked to close now carries `Connection: close`, unless the web part set `Connection` itself. `HttpContext.addKeepAliveHeader` reads the header the same way",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#repository",
+    "type": "git",
+    "url": "https://github.com/SuaveIO/suave"
+  },
+  "title": "Suave",
+  "verbatimVersion": "4.0.0",
+  "version": "4.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#dependencygroup/net10.0/fsharp.core",
+          "@type": "PackageDependency",
+          "id": "FSharp.Core",
+          "range": "[10.0.102, )"
+        }
+      ],
+      "targetFramework": "net10.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#lib/net10.0/Suave.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 69658,
+      "fullName": "lib/net10.0/Suave.xml",
+      "length": 295820,
+      "name": "Suave.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#lib/net10.0/Suave.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 722538,
+      "fullName": "lib/net10.0/Suave.dll",
+      "length": 1797120,
+      "name": "Suave.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#lib/net10.0/Suave.pdb",
+      "@type": "PackageEntry",
+      "compressedLength": 108722,
+      "fullName": "lib/net10.0/Suave.pdb",
+      "length": 353588,
+      "name": "Suave.pdb"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#Suave.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 8265,
+      "fullName": "Suave.nuspec",
+      "length": 20354,
+      "name": "Suave.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.08.22.12.52/suave.4.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12981,
+      "fullName": ".signature.p7s",
+      "length": 12981,
+      "name": ".signature.p7s"
+    }
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

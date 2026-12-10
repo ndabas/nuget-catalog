@@ -1,0 +1,205 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "John Verheij",
+  "catalog:commitId": "6b2da863-d8f8-4131-9690-7cd5dd6bfd7a",
+  "catalog:commitTimeStamp": "2026-12-09T19:33:28.4155901Z",
+  "copyright": "Copyright (c) 2026 John Verheij",
+  "created": "2026-12-09T19:02:10.203Z",
+  "description": "Framework-agnostic core for testing time-dependent code. ObservableTimeProvider is a TimeProvider decorator that tracks the timers created against it (leaks, schedules, fires) and lets a test await timer events instead of sleeping; ObservableFakeTimeProvider adds a FakeTimeProvider with advance helpers that wait until the woken loops have armed their next timer. Also ships duration formatting and rendering helpers for failure messages, and analyzers that report real-time waits, wall-clock reads and a fake clock moved inside a poll in test code. Test-framework-specific entry points live in adapter packages (TimeAssertions.TUnit); adapters for other test frameworks are not planned, as the family targets TUnit.",
+  "id": "TimeAssertions",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-09T19:33:18.507Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "C+sS6vYrlieMzPvqqRgQXt86yi9OgUiHbymG56MTQ/ytOP0xHno1BTsruaWpttzRbqqj+eoGz9glEEmtD+uQtA==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 139836,
+  "projectUrl": "https://timeassertions.dev/",
+  "published": "2026-12-09T19:02:10.203Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "View the rendered release notes: https://github.com/JohnVerheij/TimeAssertions.TUnit/releases/tag/v0.13.0\n\n### Added\n\n- **`ObservableFakeTimeProvider.AdvanceWhenTimersCreatedAsync(long count, TimeSpan delta, CancellationToken cancellationToken)`** waits until `count` timers have been created through the provider, then advances the fake clock by `delta`: the wait for the loops' first timers and the advance in one call. When the timers already exist, the clock moves before the call returns. When the token ends the wait, the `OperationCanceledException` says how many timers it waited for, how many were created, and that the clock did not move.\n- **`ObservableFakeTimeProvider.AdvanceAndSettleWhenTimersCreatedAsync(long count, TimeSpan delta, CancellationToken cancellationToken)`** does the same and then settles as `AdvanceAndSettleAsync` does, until the loops woken by the advance have armed their next timers.\n- **`ObservableFakeTimeProvider.AdvanceAndSettleAsync(TimeSpan delta, int times, CancellationToken cancellationToken)`** advances and settles `times` times in a row. When a step's woken loop arms nothing, the cancellation says how many advances were made.\n- **`ObservableTimeProvider.StartAndWaitForTimersCreatedAsync(Func<Task> start, long count, CancellationToken cancellationToken)`** starts an operation, waits until `count` timers have been created since it started, and returns the operation's task without waiting for it to complete: a test no longer reads the count of earlier timers and adds to it. The count is the provider's, so a timer that other code creates during the wait counts too: use it while the operation is the only code creating timers. When the operation completes before it created them, the call rethrows the operation's failure, or throws an `InvalidOperationException` that says how many timers were created.\n- **`HasAtMostActiveTimerCount(int count)`** on `ObservableTimeProvider`: at most `count` timers are active, the synchronous form of `HasAtMostActiveTimerCountEventually`. A failure lists each active timer's schedule after `found 3 (maximum=2, actual=3)`.\n- **Analyzers for test code**, shipped in the TimeAssertions package; a project that references only TimeAssertions.TUnit gets them too. Each diagnostic links to its README section.\n- **`TIMEA001`** (info): `Thread.Sleep`, or `Task.Delay` without a `TimeProvider`, waits in real time. A delay given to `Task.WhenAny` together with a task that is not itself a `Task.Delay`, as an argument or in an array or collection expression, is a bound and is left alone; a spread (`..tasks`) does not count as such a task.\n- **BREAKING:** **`TIMEA002`** (warning): such a wait, or a `Task.Delay` on `TimeProvider.System`, in a method that also moves a fake clock (`Advance`, `SetUtcNow`, `AdjustTime`, the advance helpers). A build with `TreatWarningsAsErrors` fails on such code until it is fixed or the rule is lowered in `.editorconfig` (`dotnet_diagnostic.TIMEA002.severity = suggestion`).\n- **`TIMEA003`** (info): a read of `DateTime.Now`, `DateTime.UtcNow`, `DateTime.Today`, `DateTimeOffset.Now` or `DateTimeOffset.UtcNow`.\n- **BREAKING:** **`TIMEA004`** (warning): a fake clock moved inside the poll of TUnit's `Eventually` or `WaitsFor`, of `SpinWait.SpinUntil`, `WaitUntilAsync` or `AdvanceUntilAsync`, directly or through methods of the same file, so the clock moves once per retry. A lambda or method group counts where it is called or given to a call or a constructor (also through `?:`, `??`, a delegate `+` and a local delegate the poll calls, with the values the local holds there in source order, not those assigned in another lambda or local function, and also when the callee only stores it), a local function where it is called; a delegate only stored, an `out` argument, or a lambda converted to an expression tree, does not count, and a poll inside a poll, also one in a same-file helper, is reported once. A build with `TreatWarningsAsErrors` fails on such code until it is fixed or the rule is lowered in `.editorconfig` (`dotnet_diagnostic.TIMEA004.severity = suggestion`).\n- **`TIMEA005`** (info): a duration measured with a `Stopwatch` or with `TimeProvider.System.GetElapsedTime` given to `Assert.That`, also through a conversion, a `TimeSpan` member, an operator, either result of `?:` or operand of `??`, an assignment or a local (a deconstruction writes left to right, and an assignment in a lambda or local function that does not also hold the read does not count); a local given to an `out` or `ref` parameter, also as a `ref this` receiver, holds the callee's value afterwards. `WithinTimeBudget` gives an upper bound with a failure text.\n- **`TIMEA006`** (info, off by default): `TimeProvider.System` in a project that enables the rule in its `.editorconfig` (a unit test project), the clock of a `Task.Delay` included (the message then advises waiting for the effect), except as the bound of the test's own `WaitAsync`, `CancellationTokenSource` or `Task.WhenAny`, and where `TIMEA002` reports the delay.\n\n### Changed\n\n- **`TUnit.Assertions`** and **`TUnit.Core`** minimum versions raised from 1.85.0 to 1.90.6.\n- **`Microsoft.Extensions.TimeProvider.Testing`** minimum version raised from 10.11.0 to 10.11.1 on `net10.0`.\n- **`Microsoft.Extensions.TimeProvider.Testing`** minimum version raised from 11.0.0 to 11.1.0 on `net11.0`.\n- **The README section on MA0166** says that MA0166 also offers the fake clock for a `Task.Delay` in a test, which then waits for an advance that no one makes.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#repository",
+    "commit": "fe25e3a305a9a126cf1ed1a88b88a155cb0fd290",
+    "type": "git",
+    "url": "https://github.com/JohnVerheij/TimeAssertions.TUnit"
+  },
+  "verbatimVersion": "0.13.0",
+  "version": "0.13.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#dependencygroup/net10.0/microsoft.extensions.timeprovider.testing",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Extensions.TimeProvider.Testing",
+          "range": "[10.11.1, )"
+        }
+      ],
+      "targetFramework": "net10.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#dependencygroup/net11.0/microsoft.extensions.timeprovider.testing",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Extensions.TimeProvider.Testing",
+          "range": "[11.1.0, )"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#TimeAssertions.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 2898,
+      "fullName": "TimeAssertions.nuspec",
+      "length": 7451,
+      "name": "TimeAssertions.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 2151,
+      "fullName": "README.md",
+      "length": 4990,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#lib/net11.0/TimeAssertions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 16307,
+      "fullName": "lib/net11.0/TimeAssertions.xml",
+      "length": 99175,
+      "name": "TimeAssertions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#lib/net11.0/TimeAssertions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20472,
+      "fullName": "lib/net11.0/TimeAssertions.dll",
+      "length": 49152,
+      "name": "TimeAssertions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#lib/net10.0/TimeAssertions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 16307,
+      "fullName": "lib/net10.0/TimeAssertions.xml",
+      "length": 99175,
+      "name": "TimeAssertions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#lib/net10.0/TimeAssertions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20482,
+      "fullName": "lib/net10.0/TimeAssertions.dll",
+      "length": 49152,
+      "name": "TimeAssertions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#_manifest/spdx_3.0/manifest.spdx.json.sha256",
+      "@type": "PackageEntry",
+      "compressedLength": 52,
+      "fullName": "_manifest/spdx_3.0/manifest.spdx.json.sha256",
+      "length": 64,
+      "name": "manifest.spdx.json.sha256"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#_manifest/spdx_3.0/manifest.spdx.json",
+      "@type": "PackageEntry",
+      "compressedLength": 8328,
+      "fullName": "_manifest/spdx_3.0/manifest.spdx.json",
+      "length": 62113,
+      "name": "manifest.spdx.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#analyzers/dotnet/cs/TimeAssertions.Analyzers.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 36872,
+      "fullName": "analyzers/dotnet/cs/TimeAssertions.Analyzers.dll",
+      "length": 70656,
+      "name": "TimeAssertions.Analyzers.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.09.19.33.28/timeassertions.0.13.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12985,
+      "fullName": ".signature.p7s",
+      "length": 12985,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "assertions",
+    "testing",
+    "timing",
+    "timespan",
+    "timeprovider",
+    "faketimeprovider",
+    "timers",
+    "duration",
+    "analyzers",
+    "dotnet",
+    "aot"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

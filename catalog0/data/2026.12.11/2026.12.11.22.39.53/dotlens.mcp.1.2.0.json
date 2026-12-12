@@ -1,0 +1,1717 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Peter Palotas",
+  "catalog:commitId": "5281cc1a-1b61-4da8-8b50-b3f196783f83",
+  "catalog:commitTimeStamp": "2026-12-11T22:39:53.1914579Z",
+  "copyright": "Copyright (c) 2026 Peter Palotas",
+  "created": "2026-12-11T22:32:18.803Z",
+  "description": "MCP server providing a comprehensive suite of AI-optimized tools for .NET/C# semantic code analysis using Roslyn.",
+  "id": "DotLens.MCP",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-11T22:39:31.153Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "yuix/oykxqpEMxAWepiZIAjmPmtfudCKZXVse0O7WB913cK9nl9lr1yLi8FD8rE58uyGNeNuUf6lJXBEeWwDcg==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 16908890,
+  "projectUrl": "https://github.com/alphaleonis/dotlens-mcp",
+  "published": "2026-12-11T22:32:18.803Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "### Added\n\n- For a primary constructor, `get_method_source` returns the type's header and the instance initializers the constructor runs, `add_null_checks`, `analyze_control_flow` and `analyze_data_flow` refuse it as having no body, and `get_method_info` marks compiler-declared overloads with `isImplicit`.\n- Symbol lookups resolve constructors by the name `Type..ctor` (or `Type..cctor` for a static constructor), with `parameterTypes` to pick an overload. Without `parameterTypes`, a type's declared constructors win over the ones the compiler declares, such as a record's copy constructor. A position on the parentheses or commas of a primary constructor's parameter list resolves that constructor, or its type for a tool that takes a type, and `get_outgoing_calls` also resolves it from a position in its base arguments. On a delegate's constructor, `find_callers` and `analyze_method` list the creations written with `new`, `new D(M)` and a target-typed `D d = new(M)`, and `get_outgoing_calls` lists the constructor at each of them. `find_references` lists a target-typed creation at its `new` keyword, as it lists a class's `new()`.\n- `find_callers` marks each call that binds to another member of the symbol's hierarchy, a member that the symbol overrides or implements or one of its overrides or implementations, with `through`, the member the call binds to, so a direct call can be told apart from one that reaches the symbol through another member. `find_callers` lists the direct calls first and then those with `through`, each group sorted by file path and then by position, so a result limit cuts the calls with `through` first. The outgoing calls of `get_outgoing_calls` and `analyze_method` carry `through` in the same way.\n- `find_callers` accepts an event and lists each `+=`, `-=` and raise of it, with `through` as for any other member. A raise of a field-like event in its class (`Changed?.Invoke(this, e)` or `Changed(this, e)`) is a use of the event, which `get_outgoing_calls` lists at the same sites. To see only the subscriptions or only the unsubscriptions, ask about the `add` or `remove` accessor.\n\n### Changed\n\n- `get_outgoing_calls` and `analyze_method` list the calls of the method, its lambdas and local functions included: property reads without a qualifier or through `?.`, constructor initializers, and the calls the compiler inserts for `foreach`, `using`, `await`, deconstruction, patterns, operators, conversions, collection expressions and initializers, spreads, queries, interpolated string handlers, async method builders and delegate invocations without `Invoke`. Each call is listed under the member it binds to and, unless it is made through `base`, under each member declared in the solution that the bound member overrides or implements and each override or implementation of it, abstract ones included, so a method lists a member exactly where `find_callers` on that member lists the call. An entry under a member other than the bound one names the bound member as `through`, and a call of a member that only hides another is not listed under that other. The entries under the overrides and implementations of bound members come last, so a result limit cuts them first. Each call in `analyze_method` has a `kind`, and `get_outgoing_calls` lists each callee with one `through` as a `symbol` with its `callKinds`. Its `outgoingCallCount` counts those entries, one per callee and `through`, where it counted distinct callees.\n- `get_outgoing_calls` and `analyze_method` list method groups (`list.Select(Parse)`, `Func<int> f = Compute;`, `button.Click += OnClick`, `base.M`, `&M`) with the kind `methodGroup` at the sites where `find_callers` lists them, so both directions agree on code that passes methods as delegates. A group is listed under the same members as a call that names its method. A method that both calls a member and passes it as a group lists it with the `callKinds` `explicit` and `methodGroup`. Recursion detection does not count a method group as a call.\n- `find_callers`, `find_references`, `analyze_method` and `analyze_change_impact` list each call that the compiler inserts like a written call to the member it binds to, under the same rules, where they missed many of them, such as an `await`'s `IsCompleted` and `GetResult`, a positional pattern's `Deconstruct`, a collection expression's `Add` and a delegate invocation without `Invoke`.\n- `find_callers` also lists the calls of a member that an override or implementation of the symbol in the solution also overrides or implements, `through` that member. With `class Pool : PoolBase, IDisposable` overriding `PoolBase.Dispose`, `find_callers` on `PoolBase.Dispose` lists a `using` of an `IDisposable` and a call of `IDisposable.Dispose`, as `find_references` does. It also lists the `Dispose` or `DisposeAsync` that a `using`, `foreach`, `await foreach` or spread calls on a class through an interface under each re-implementation of that interface member in a class derived from it and under the overrides of that re-implementation, `through` the interface member; a written call of the class's own `Dispose` runs no re-implementation and is not listed there. `find_references` lists these inserted calls under the member they bind to, not under the re-implementations, because `find_callers` answers what can run a member and `find_references` what names it. `get_outgoing_calls` and `analyze_method` list these calls under the same members, but only the members declared in the solution.\n- The default `DOTLENS_TimeoutSeconds` is 60 seconds, up from 30, so `find_unused_code` on a large project finishes on a cold workspace.\n- A tool that accepts only some kinds of symbol, such as `find_callers`, `get_method_source` or `get_type_overview`, reports `WRONG_SYMBOL_KIND` when its lookup finds a symbol of another kind. The message names the kinds the tool accepts and the kind and name of each symbol found, such as `Expected a method or property, but the symbol at EventOverrides.cs:31:40 is the event 'ConcreteEventSource.StateChanged'`. `SYMBOL_NOT_FOUND` is left for a position or name that holds no symbol, and says so in plain words: `No symbol found at …`, `No symbol named '…' found` and `No enclosing method found at …`.\n- `find_unused_code`, `get_project_packages`, `find_string_literals`, `search_symbols` and `find_symbols` report `PROJECT_NOT_FOUND` for a project name that matches no project, with a hint that lists the solution's projects, as `format_document_batch` and `organize_usings` do. They returned an empty result before. A project that targets several frameworks loads once per framework, as `Name(net10.0)`: its plain name selects every framework's project, and a name with the framework selects that one. `find_unused_code` matches the project name ignoring case, like the other four.\n- `get_attributes` reports `PROJECT_NOT_FOUND` for a project scope whose name matches no project, where it reported `INVALID_PARAMETER`. A project scope with the plain name of a project that targets several frameworks selects every framework's project, as in the five tools above, where it matched no project.\n\n### Fixed\n\n- `find_unused_code`, `find_symbols`, `search_symbols`, `get_attributes` and `find_string_literals` list each result once in a project that targets several frameworks, rather than once per framework, and `find_unused_code` counts it once in `countByKind`. `maxResults`, `offset` and `hasMore` count the merged results.\n- `get_attributes` lists a partial type once, at its first part, rather than once for each part that declares it.\n- `get_diagnostics` on a project that targets several frameworks reads every framework's project in a `filePath` or `projectPath` request, where it read only one, and lists a diagnostic that several frameworks report once in every request, rather than once per framework. `errorCount`, `warningCount` and the result cap count the merged entries. A new `projects` field on an entry names the projects that report it, and is present only when a project read that compiles its file does not report it. For a diagnostic outside the source files, only the other frameworks of its project count.\n- `get_diagnostics` on Windows matches `projectPath` ignoring letter case, as it matches `filePath`.\n- `get_diagnostics` resolves a relative `projectPath` against the solution's directory, as it resolves `filePath`, where it reported `PROJECT_NOT_FOUND` for any path that was not absolute. A `projectPath` with `./` or `..` segments works too, and so does one that leaves the solution's directory to name a project that the solution includes from outside it.\n- `find_references`, `find_callers`, `analyze_method`, `analyze_change_impact`, `get_outgoing_calls`, `find_unused_code`, `find_symbols`, `search_symbols`, `get_attributes` and `find_string_literals` keep apart the results of two files whose paths differ only in letter case, such as `Foo.cs` and `foo.cs` on a file system that respects letter case, where they listed one of them. Whether two such paths name one file follows the file system, so a file linked under another letter case on a case-insensitive volume, such as a macOS or WSL `/mnt/c` one, still counts once.\n- `edit_file` and `write_file` report the diagnostics of every project that compiles the file, one per target framework of a multi-target project, where they read only one. They merge them as `get_diagnostics` does: a diagnostic that several frameworks report is listed and counted once, and the `projects` field names the projects that report one that only some of them report.\n- `find_callers` lists a call made through `base` (`base.M()`, `base.P`, `base[i]`, `base.E += h`) only under the member it binds to, not under that member's overrides or the members it overrides.\n- `find_callers` no longer lists a call on a member that hides another with `new` under the hidden member or its interface member, which Roslyn's search returns when nothing overrides the hidden member.\n- `rename_symbol` on a virtual member that nothing overrides no longer renames the members that hide it with `new`, their overrides, the interface members they implement, or their uses. `find_references` and `analyze_change_impact` no longer list those uses either, so all three agree on what a rename changes. `analyze_method` drops them from the references it counts too. When a file that several projects compile keeps such a use in one project and renames it in another, as a project-specific `#if` can make it, `rename_symbol` refuses and names the line.\n- `rename_symbol` gives every copy of a file that several projects compile, as a multi-targeted project's files are, the edits of all copies, so the preview shows the rename inside each project-specific `#if` block. When two copies give the same tokens, or adjacent ones, different text, it refuses and names the line, and writes nothing, where Roslyn would write merge-conflict markers into the file. It also refuses when one project renames a name that another project compiles and leaves alone, as a local function or an overload declared under `#if` can make it.\n- In a solution that mixes target frameworks, such as a netstandard2.0 library used from a net10.0 project, `find_callers`, `find_references`, `get_outgoing_calls`, `analyze_method`, `analyze_change_impact` and `find_unused_code` treat the copies of a .NET framework member that each project sees through its own reference assemblies as one member. A `using`, `foreach` or other call that the compiler inserts through a framework member in one project is listed for the implementations and overrides in the other, and `find_unused_code` no longer reports them or their helpers as unused when only such calls use them. Types of the same name from other assemblies stay apart.\n- `find_callers` lists the base-constructor call of a primary constructor (`class C(int y) : Base(y)`) under that primary constructor, and `get_outgoing_calls` and `analyze_method` no longer fail on the primary constructor of a struct.\n- `find_references`, `analyze_method`, `analyze_change_impact` and `find_unused_code` count a primary constructor's base call that names its base type through a using alias (`using B = N.Base; class C(int y) : B(y)`).\n- `find_callers`, `find_references`, `analyze_method`, `analyze_change_impact` and `find_unused_code` count the base constructor call that the compiler inserts in a class's implicitly declared constructor, in a primary constructor whose base type has no arguments (`class D(int y) : Base`) and in a constructor without `: base(...)` or `: this(...)`, under the base constructor it calls. The call sits at the derived type's name, or at the constructor's name for a written constructor. `get_outgoing_calls` and `analyze_method` list it on the derived constructor with the new kind `baseConstructor` (`OutgoingCallKind.BaseConstructor`), also for an implicitly declared constructor looked up by name, where they listed nothing; a written `: base(...)` stays `explicit`. The call of `object`'s constructor that every such class makes is not listed. `find_references` no longer lists a base constructor call at a static constructor or at the defining declaration of a partial constructor.\n- Recursion detection and cognitive complexity follow cycles through the calls the compiler inserts for `using`, `await using`, `await foreach`, list patterns, tuple equality, collection expression and params `Add` calls, `fixed` and async method builders; a `using` or `foreach` links to the static type's `Dispose` or `DisposeAsync`.\n- `find_callers`, `get_outgoing_calls` and `analyze_method` no longer list a `foreach` over an array, a string, a `Span<T>`, a `ReadOnlySpan<T>` or an inline array as a call of the `GetEnumerator`, `MoveNext`, `Current` or `Dispose` it binds to, or of their implementations in the solution, because the compiler runs such a loop by index and calls none of them. The loop's element conversion and the `Deconstruct` calls of a deconstructing loop stay listed. `find_references` still lists such a loop under the members it binds to and their implementations in the solution, because it answers what names a member, not what runs it.\n- `find_unused_code` counts reads through deconstruction: a positional pattern, a deconstruction assignment or a `foreach` that deconstructs uses the `Deconstruct` it calls, and a record's generated `Deconstruct` reads its positional properties.\n- `find_unused_code` counts every call that the compiler inserts as a use of the member it binds to, so a member that only such a call uses, such as an awaiter's `IsCompleted` and `GetResult` or a collection expression's `Add`, is no longer reported unused.\n- `find_unused_code` counts the members that a record's generated `ToString`, `Equals` or `GetHashCode` reads as used whenever the record is used: each instance field the record declares, the properties and field-like events whose backing fields it compares, and the public fields and public properties with a getter that its generated `PrintMembers` prints. The members of a record that nothing uses stay reported.\n- `find_unused_code` counts each instance field of a struct that is neither a record struct nor a ref struct and does not override `Equals(object)`, and the property or field-like event behind a backing field, as used whenever the struct is used, because `ValueType.Equals` reads every instance field when code compares the struct.\n- `find_unused_code` counts a member access, call or indexer access on a `dynamic` value as a use of every instance member outside extension blocks that has its name and accepts its number of arguments, in any type and with any accessibility, and a `using` or `await` of a `dynamic` value as a use of `Dispose`, `DisposeAsync` and the awaiter's members.\n- `find_callers` and `find_references` on an event's `add` or `remove` accessor list the `+=` or `-=` sites that run it, where they listed none.\n- `find_callers` on a delegate's `Invoke` lists its invocations, `d()` included, where it listed the code that names the delegate type, such as `D d` and `new D(M)`, and left out `d()`.\n- `find_references`, `analyze_change_impact` and `analyze_method` on a member that overrides or implements a member from metadata, such as a `ToString` override or a `Dispose` implementation, or whose overrides and implementations do, no longer list the uses of that metadata member's other overrides and implementations, such as `int.ToString()`, a record's generated `ToString` or the `Dispose` of an unrelated class. A rename does not change those uses, and they never run the searched member. Calls bound to the metadata member itself, such as `o.ToString()` on an `object` or a `using` of an `IDisposable`, are still listed, and so are the uses of members linked to the searched member through a base class or interface in source.\n- `rename_symbol` refuses to rename a member that overrides or implements a member from metadata, such as an override of `object.ToString` or an implementation of `IDisposable.Dispose`, directly or through members in source, and names that member. Roslyn's rename left the metadata member alone and renamed the other overrides and implementations in the solution and the calls bound to them, such as a call to a record's generated `ToString`, so the code no longer compiled or called another member. A member that hides a metadata member with `new` still renames.\n- `find_references`, `analyze_change_impact` and `analyze_method` list the uses of each member linked to the searched member in every project that can refer to that member. With `class Both : IA, IB`, `find_references` on `IA.M` lists the calls of `IB.M` in `IB`'s project and in the projects that depend on it, where Roslyn's search links `IB.M` only in `Both`'s project and missed those calls. `rename_symbol` renames those calls, and the implementations of `IB.M` in those projects, so every project still compiles, where it renamed `IB.M` and left those calls naming a member that no longer exists.\n- `analyze_change_impact` reports a rename as unsafe wherever `rename_symbol` refuses it before renaming anything: a symbol from metadata that a lookup by name finds, an extension block, a property, indexer or event accessor, a member that overrides or implements a member from metadata, such as an override of `object.ToString` or an implementation of `IDisposable.Dispose`, a discard, `dynamic`, an implicit `this`, `base`, `value` or `field` by position, and an indexer by position or by name. It also reports as unsafe each rename that `rename_symbol` refuses because generated code keeps the old name, also when `newValue` is missing or not a valid name. Its `breakingChangeReason` is `rename_symbol`'s error message, with no suggestions, where it called the rename safe for all but an extension block and gave a shorter reason for an extension block.\n- A position over a member from metadata, such as a call of `Console.WriteLine` or of `ToString` on a string, gets the answer that the member's name gets. `rename_symbol`, `add_null_checks`, `analyze_data_flow`, `analyze_control_flow`, `get_complexity_metrics` and `implement_missing_members` report `SYMBOL_IN_METADATA`, and `analyze_change_impact` reports the rename as unsafe with the same message. Before, `rename_symbol` failed with an unhandled error, `analyze_change_impact` called the rename safe, both gave the override refusal for `string.ToString`, and the other tools reported `ANALYSIS_FAILED` or `SYMBOL_NOT_FOUND`.\n- `add_null_checks` and `implement_missing_members` on a position over a use of a method or type declared in another file edit that file. `add_null_checks` reported success and changed nothing, and `implement_missing_members` found no code action.\n- `rename_symbol` also refuses a rename when another member that it would rename overrides or implements a member from metadata, as an implementation of `IA.Dispose` that also implements `IDisposable.Dispose`, in any project. It also refuses a rename that reaches an interface member that a member from metadata implements for a class in source, as `List<int>.Clear` implements `IClear.Clear` for `class C : List<int>, IClear`. The message names the member and the member from metadata, and `analyze_change_impact` reports such a rename as unsafe with the same message. The rename left code that did not compile, or, when the interface member has a default implementation, code that ran it in place of the member from metadata, and for `IClear.Clear` it also renamed the calls of `List<int>.Clear` in other projects.\n- `rename_symbol` refuses a position over a symbol that has no declaration to rename: a discard `_`, `dynamic`, an implicit `this`, `base`, `value` or `field`. It also refuses an indexer, which has no name, by position or by name. The message says which, such as `_ is a discard, which has no declaration to rename.` Before, it failed with an unhandled error for a discard, `dynamic`, an indexer, and `this` or `base` in a property accessor. For `this` in a method it renamed the method, and for `field` it renamed the property. For `value` it turned `set => _x = value` into `Renamed => _x = Renamed`, and for `this = default;` in a struct constructor it renamed the constructor alone, so the code no longer compiled. The refusal of an indexer's accessor says that the indexer has no name to rename, where it advised `Rename this[] instead.`\n- `rename_symbol` refuses a rename that generated code would not follow, because a rename edits no generated file. It refuses a type or member declared only in generated code, and a partial type, method, property or event whose generator keeps the old name for its generated part. It refuses a namespace rename that would separate a type that a generator keeps in the old namespace from the source that declares a part of that type or uses it. It refuses a type parameter of a partial type whose generator keeps the old name for its generated part. It refuses a member linked to a generated member that keeps its name, such as a generated override or implementation of the member, or the generated member that it overrides or implements. The message names the generated file. The rename left code that did not compile, a partial type split into two types, or, when an interface member has a default implementation, code that ran it in place of the generated implementation. A rename that the generator follows still renames, and so does a namespace rename that moves no source part of a generated type and leaves every use of one working, as through an extern alias or a generated global using.\n- `rename_symbol` lists each renamed name as its own change, in preview and in apply mode. A file's `changeCount` counts the names, `changes` gives the line and column of each, and at full verbosity each change's `oldText` and `newText` are the old and new name. It listed each changed file as one change at line 1, column 1, whose `oldText` and `newText` were the whole file. `truncated` marks a file with more than 20 renamed names, of which `changes` lists the first 20. `apply_code_action`, `implement_missing_members` and `fix_all` count each edit of a file in its `changeCount`, where they counted each changed file as one change.\n- `apply_code_action`, `implement_missing_members` and `fix_all` list the files that an action adds or removes in `changedFiles`, where they listed only edited files. A new `changeType` field on each file of `apply_code_action` and `implement_missing_members` says `Modified`, `Added` or `Removed`, as `fix_all`'s does.\n- In a project that targets several frameworks, a file that `write_file`, `apply_code_action` or `fix_all` adds reaches the loaded project of every framework that compiles it, where it reached only one and the others reported errors until `reload_solution`.\n- `edit_file`, `write_file`, `rename_symbol`, `format_document_batch` and `add_using` no longer add a UTF-8 byte order mark to a file that `write_file` created, where they added one until `reload_solution`.\n- `apply_code_action` applies the actions that rename or move a file, such as `Rename file to Other.cs` and `Move file to 'Sub'`, in a project with one or several target frameworks, where a rename always failed and a move failed with several frameworks. It refuses to overwrite a file that already exists, which a move did before. A rename of a file that the project links from another directory is still refused. It also refuses a rename or move that would change which target frameworks compile the file, such as a rename of `Two.net10.cs` to `Two.cs` in a project that compiles `*.net10.cs` files only for net10.0, and names the frameworks before and after.\n- A tool that adds a file to a project leaves a project file that needs no edit with its own white space and line breaks, where it reformatted the project file. A project file that needs an edit for an added or removed file, such as when `apply_code_action` renames a file that the project lists, keeps its own line endings, where it got the platform's.\n- A file that `apply_code_action` adds, such as with `Move type to Other.cs`, takes the line ending of the file that the action runs on, where the lines that the action generates, such as the namespace declaration, had the platform's line ending.\n- The package depends on System.Text.Json 11.0.1, which has the patch for the .NET denial of service vulnerability CVE-2026-128145 (GHSA-jhxf-6qff-p2jg) in 11.0.0.\n- A tool that adds or removes a file no longer fails with `MSBuild could not evaluate the project` when MSBuild evaluates the project but also prints a warning, such as MSB4011 for a file imported twice, or, at times with the .NET 11 SDK, that the MSBuild server is unavailable.\n- When `load_solution` or `set_active_solution` requests overlap, the solution that the latest request names stays active, where a load that finished after a later request replaced the solution that request made active, so tools answered from a solution the client had not asked for.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#repository",
+    "branch": "main",
+    "commit": "ef0dbe4645fad3b3a507fb345ac4f12b0407d2af",
+    "type": "git",
+    "url": "https://github.com/alphaleonis/dotlens-mcp"
+  },
+  "verbatimVersion": "1.2.0",
+  "version": "1.2.0",
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#DotLens.MCP.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 8598,
+      "fullName": "DotLens.MCP.nuspec",
+      "length": 27087,
+      "name": "DotLens.MCP.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 6089,
+      "fullName": "README.md",
+      "length": 15917,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#THIRD-PARTY-NOTICES.txt",
+      "@type": "PackageEntry",
+      "compressedLength": 5450,
+      "fullName": "THIRD-PARTY-NOTICES.txt",
+      "length": 27460,
+      "name": "THIRD-PARTY-NOTICES.txt"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/Microsoft.Bcl.AsyncInterfaces.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15471,
+      "fullName": "tools/net10.0/any/BuildHost-net472/Microsoft.Bcl.AsyncInterfaces.dll",
+      "length": 27984,
+      "name": "Microsoft.Bcl.AsyncInterfaces.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/Microsoft.Build.Locator.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19338,
+      "fullName": "tools/net10.0/any/BuildHost-net472/Microsoft.Build.Locator.dll",
+      "length": 34848,
+      "name": "Microsoft.Build.Locator.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.exe",
+      "@type": "PackageEntry",
+      "compressedLength": 57805,
+      "fullName": "tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.exe",
+      "length": 121728,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.exe"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.exe.config",
+      "@type": "PackageEntry",
+      "compressedLength": 477,
+      "fullName": "tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.exe.config",
+      "length": 3559,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.exe.config"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 29889,
+      "fullName": "tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll",
+      "length": 62760,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.pdb",
+      "@type": "PackageEntry",
+      "compressedLength": 10547,
+      "fullName": "tools/net10.0/any/BuildHost-net472/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.pdb",
+      "length": 17352,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.pdb"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/Microsoft.IO.Redist.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 61979,
+      "fullName": "tools/net10.0/any/BuildHost-net472/Microsoft.IO.Redist.dll",
+      "length": 131880,
+      "name": "Microsoft.IO.Redist.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.Buffers.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 13699,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.Buffers.dll",
+      "length": 23816,
+      "name": "System.Buffers.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.IO.Pipelines.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 40940,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.IO.Pipelines.dll",
+      "length": 85288,
+      "name": "System.IO.Pipelines.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.Memory.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 62022,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.Memory.dll",
+      "length": 145200,
+      "name": "System.Memory.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.Numerics.Vectors.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 30800,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.Numerics.Vectors.dll",
+      "length": 110344,
+      "name": "System.Numerics.Vectors.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.Runtime.CompilerServices.Unsafe.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10865,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.Runtime.CompilerServices.Unsafe.dll",
+      "length": 19256,
+      "name": "System.Runtime.CompilerServices.Unsafe.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.Text.Encodings.Web.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 38726,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.Text.Encodings.Web.dll",
+      "length": 87336,
+      "name": "System.Text.Encodings.Web.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.Text.Json.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 277463,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.Text.Json.dll",
+      "length": 778024,
+      "name": "System.Text.Json.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-net472/System.Threading.Tasks.Extensions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15382,
+      "fullName": "tools/net10.0/any/BuildHost-net472/System.Threading.Tasks.Extensions.dll",
+      "length": 27960,
+      "name": "System.Threading.Tasks.Extensions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-netcore/Microsoft.Build.Locator.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 26572,
+      "fullName": "tools/net10.0/any/BuildHost-netcore/Microsoft.Build.Locator.dll",
+      "length": 50720,
+      "name": "Microsoft.Build.Locator.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 668,
+      "fullName": "tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.deps.json",
+      "length": 3542,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 56384,
+      "fullName": "tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.dll",
+      "length": 118608,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.runtimeconfig.json",
+      "@type": "PackageEntry",
+      "compressedLength": 225,
+      "fullName": "tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.runtimeconfig.json",
+      "length": 369,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.BuildHost.runtimeconfig.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 25772,
+      "fullName": "tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll",
+      "length": 53584,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.pdb",
+      "@type": "PackageEntry",
+      "compressedLength": 13768,
+      "fullName": "tools/net10.0/any/BuildHost-netcore/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.pdb",
+      "length": 22920,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.pdb"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/DotLens.deps.json",
+      "@type": "PackageEntry",
+      "compressedLength": 9620,
+      "fullName": "tools/net10.0/any/DotLens.deps.json",
+      "length": 79781,
+      "name": "DotLens.deps.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/DotLens.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 554224,
+      "fullName": "tools/net10.0/any/DotLens.dll",
+      "length": 1537536,
+      "name": "DotLens.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/DotLens.pdb",
+      "@type": "PackageEntry",
+      "compressedLength": 135812,
+      "fullName": "tools/net10.0/any/DotLens.pdb",
+      "length": 308400,
+      "name": "DotLens.pdb"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/DotLens.runtimeconfig.json",
+      "@type": "PackageEntry",
+      "compressedLength": 222,
+      "fullName": "tools/net10.0/any/DotLens.runtimeconfig.json",
+      "length": 358,
+      "name": "DotLens.runtimeconfig.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/DotnetToolSettings.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 138,
+      "fullName": "tools/net10.0/any/DotnetToolSettings.xml",
+      "length": 185,
+      "name": "DotnetToolSettings.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Humanizer.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 160433,
+      "fullName": "tools/net10.0/any/Humanizer.dll",
+      "length": 355944,
+      "name": "Humanizer.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Build.Framework.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 219319,
+      "fullName": "tools/net10.0/any/Microsoft.Build.Framework.dll",
+      "length": 583464,
+      "name": "Microsoft.Build.Framework.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.CSharp.Features.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 867857,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.CSharp.Features.dll",
+      "length": 2333992,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.CSharp.Workspaces.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 405470,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.CSharp.Workspaces.dll",
+      "length": 1047848,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.CSharp.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2522539,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.CSharp.dll",
+      "length": 7098152,
+      "name": "Microsoft.CodeAnalysis.CSharp.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.Elfie.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 67998,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.Elfie.dll",
+      "length": 145840,
+      "name": "Microsoft.CodeAnalysis.Elfie.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.ExternalAccess.RazorCompiler.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 11479,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.ExternalAccess.RazorCompiler.dll",
+      "length": 20816,
+      "name": "Microsoft.CodeAnalysis.ExternalAccess.RazorCompiler.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.Features.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 2052168,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.Features.dll",
+      "length": 5681960,
+      "name": "Microsoft.CodeAnalysis.Features.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.Scripting.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 65348,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.Scripting.dll",
+      "length": 137552,
+      "name": "Microsoft.CodeAnalysis.Scripting.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 25772,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll",
+      "length": 53584,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.Contracts.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.Workspaces.MSBuild.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 67945,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.Workspaces.MSBuild.dll",
+      "length": 150312,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.Workspaces.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 1577763,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.Workspaces.dll",
+      "length": 4349776,
+      "name": "Microsoft.CodeAnalysis.Workspaces.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.CodeAnalysis.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 1149280,
+      "fullName": "tools/net10.0/any/Microsoft.CodeAnalysis.dll",
+      "length": 3111208,
+      "name": "Microsoft.CodeAnalysis.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.DiaSymReader.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 93643,
+      "fullName": "tools/net10.0/any/Microsoft.DiaSymReader.dll",
+      "length": 345384,
+      "name": "Microsoft.DiaSymReader.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.AI.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 214097,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.AI.Abstractions.dll",
+      "length": 679224,
+      "name": "Microsoft.Extensions.AI.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Caching.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 21931,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Caching.Abstractions.dll",
+      "length": 43304,
+      "name": "Microsoft.Extensions.Caching.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Caching.Memory.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 27534,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Caching.Memory.dll",
+      "length": 56104,
+      "name": "Microsoft.Extensions.Caching.Memory.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15087,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.Abstractions.dll",
+      "length": 27472,
+      "name": "Microsoft.Extensions.Configuration.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.Binder.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 21813,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.Binder.dll",
+      "length": 43304,
+      "name": "Microsoft.Extensions.Configuration.Binder.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.CommandLine.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 14101,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.CommandLine.dll",
+      "length": 25424,
+      "name": "Microsoft.Extensions.Configuration.CommandLine.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.EnvironmentVariables.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 14996,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.EnvironmentVariables.dll",
+      "length": 27472,
+      "name": "Microsoft.Extensions.Configuration.EnvironmentVariables.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.FileExtensions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 16178,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.FileExtensions.dll",
+      "length": 29480,
+      "name": "Microsoft.Extensions.Configuration.FileExtensions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.Json.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15218,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.Json.dll",
+      "length": 27432,
+      "name": "Microsoft.Extensions.Configuration.Json.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.UserSecrets.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 14245,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.UserSecrets.dll",
+      "length": 25896,
+      "name": "Microsoft.Extensions.Configuration.UserSecrets.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Configuration.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 23004,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Configuration.dll",
+      "length": 44840,
+      "name": "Microsoft.Extensions.Configuration.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 30466,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.DependencyInjection.Abstractions.dll",
+      "length": 68392,
+      "name": "Microsoft.Extensions.DependencyInjection.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.DependencyInjection.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 45384,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.DependencyInjection.dll",
+      "length": 97104,
+      "name": "Microsoft.Extensions.DependencyInjection.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 14550,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Diagnostics.Abstractions.dll",
+      "length": 28456,
+      "name": "Microsoft.Extensions.Diagnostics.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Diagnostics.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 24542,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Diagnostics.dll",
+      "length": 47912,
+      "name": "Microsoft.Extensions.Diagnostics.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12384,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.FileProviders.Abstractions.dll",
+      "length": 22312,
+      "name": "Microsoft.Extensions.FileProviders.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.FileProviders.Physical.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 26478,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.FileProviders.Physical.dll",
+      "length": 50984,
+      "name": "Microsoft.Extensions.FileProviders.Physical.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.FileSystemGlobbing.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 24345,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.FileSystemGlobbing.dll",
+      "length": 47400,
+      "name": "Microsoft.Extensions.FileSystemGlobbing.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Hosting.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 17086,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Hosting.Abstractions.dll",
+      "length": 32552,
+      "name": "Microsoft.Extensions.Hosting.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Hosting.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 35052,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Hosting.dll",
+      "length": 74536,
+      "name": "Microsoft.Extensions.Hosting.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Logging.Abstractions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 32562,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Logging.Abstractions.dll",
+      "length": 66896,
+      "name": "Microsoft.Extensions.Logging.Abstractions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Logging.Configuration.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15604,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Logging.Configuration.dll",
+      "length": 28456,
+      "name": "Microsoft.Extensions.Logging.Configuration.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Logging.Console.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 39680,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Logging.Console.dll",
+      "length": 80680,
+      "name": "Microsoft.Extensions.Logging.Console.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Logging.Debug.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 11426,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Logging.Debug.dll",
+      "length": 19792,
+      "name": "Microsoft.Extensions.Logging.Debug.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Logging.EventLog.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 16540,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Logging.EventLog.dll",
+      "length": 28968,
+      "name": "Microsoft.Extensions.Logging.EventLog.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Logging.EventSource.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18244,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Logging.EventSource.dll",
+      "length": 35112,
+      "name": "Microsoft.Extensions.Logging.EventSource.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Logging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 26119,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Logging.dll",
+      "length": 51496,
+      "name": "Microsoft.Extensions.Logging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Options.ConfigurationExtensions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12406,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Options.ConfigurationExtensions.dll",
+      "length": 21800,
+      "name": "Microsoft.Extensions.Options.ConfigurationExtensions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Options.DataAnnotations.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12120,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Options.DataAnnotations.dll",
+      "length": 20264,
+      "name": "Microsoft.Extensions.Options.DataAnnotations.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Options.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 46286,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Options.dll",
+      "length": 108840,
+      "name": "Microsoft.Extensions.Options.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.Extensions.Primitives.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 23368,
+      "fullName": "tools/net10.0/any/Microsoft.Extensions.Primitives.dll",
+      "length": 45864,
+      "name": "Microsoft.Extensions.Primitives.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.NET.StringTools.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18128,
+      "fullName": "tools/net10.0/any/Microsoft.NET.StringTools.dll",
+      "length": 33064,
+      "name": "Microsoft.NET.StringTools.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Microsoft.VisualStudio.SolutionPersistence.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 79799,
+      "fullName": "tools/net10.0/any/Microsoft.VisualStudio.SolutionPersistence.dll",
+      "length": 172072,
+      "name": "Microsoft.VisualStudio.SolutionPersistence.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ModelContextProtocol.Core.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 414025,
+      "fullName": "tools/net10.0/any/ModelContextProtocol.Core.dll",
+      "length": 1308672,
+      "name": "ModelContextProtocol.Core.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ModelContextProtocol.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 34680,
+      "fullName": "tools/net10.0/any/ModelContextProtocol.dll",
+      "length": 91136,
+      "name": "ModelContextProtocol.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Serilog.Extensions.Hosting.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 14150,
+      "fullName": "tools/net10.0/any/Serilog.Extensions.Hosting.dll",
+      "length": 35840,
+      "name": "Serilog.Extensions.Hosting.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Serilog.Extensions.Logging.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 14033,
+      "fullName": "tools/net10.0/any/Serilog.Extensions.Logging.dll",
+      "length": 28672,
+      "name": "Serilog.Extensions.Logging.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Serilog.Sinks.Console.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 16555,
+      "fullName": "tools/net10.0/any/Serilog.Sinks.Console.dll",
+      "length": 38400,
+      "name": "Serilog.Sinks.Console.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/Serilog.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 68875,
+      "fullName": "tools/net10.0/any/Serilog.dll",
+      "length": 161792,
+      "name": "Serilog.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Composition.AttributedModel.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 11190,
+      "fullName": "tools/net10.0/any/System.Composition.AttributedModel.dll",
+      "length": 19792,
+      "name": "System.Composition.AttributedModel.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Composition.Convention.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 25221,
+      "fullName": "tools/net10.0/any/System.Composition.Convention.dll",
+      "length": 54056,
+      "name": "System.Composition.Convention.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Composition.Hosting.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 27650,
+      "fullName": "tools/net10.0/any/System.Composition.Hosting.dll",
+      "length": 55632,
+      "name": "System.Composition.Hosting.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Composition.Runtime.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 15226,
+      "fullName": "tools/net10.0/any/System.Composition.Runtime.dll",
+      "length": 26960,
+      "name": "System.Composition.Runtime.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Composition.TypedParts.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 31850,
+      "fullName": "tools/net10.0/any/System.Composition.TypedParts.dll",
+      "length": 65320,
+      "name": "System.Composition.TypedParts.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Configuration.ConfigurationManager.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 170521,
+      "fullName": "tools/net10.0/any/System.Configuration.ConfigurationManager.dll",
+      "length": 444200,
+      "name": "System.Configuration.ConfigurationManager.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Diagnostics.DiagnosticSource.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 92224,
+      "fullName": "tools/net10.0/any/System.Diagnostics.DiagnosticSource.dll",
+      "length": 208208,
+      "name": "System.Diagnostics.DiagnosticSource.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Diagnostics.EventLog.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 24439,
+      "fullName": "tools/net10.0/any/System.Diagnostics.EventLog.dll",
+      "length": 54056,
+      "name": "System.Diagnostics.EventLog.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.IO.Pipelines.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 41186,
+      "fullName": "tools/net10.0/any/System.IO.Pipelines.dll",
+      "length": 84264,
+      "name": "System.IO.Pipelines.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Security.Cryptography.ProtectedData.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 21256,
+      "fullName": "tools/net10.0/any/System.Security.Cryptography.ProtectedData.dll",
+      "length": 39760,
+      "name": "System.Security.Cryptography.ProtectedData.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Text.Encodings.Web.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 30211,
+      "fullName": "tools/net10.0/any/System.Text.Encodings.Web.dll",
+      "length": 66384,
+      "name": "System.Text.Encodings.Web.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/System.Text.Json.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 273530,
+      "fullName": "tools/net10.0/any/System.Text.Json.dll",
+      "length": 733480,
+      "name": "System.Text.Json.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20598,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 47912,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12181,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22352,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 126700,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 454480,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 59551,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 196392,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10630,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10207,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18371,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 40744,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/cs/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19356,
+      "fullName": "tools/net10.0/any/cs/Microsoft.CodeAnalysis.resources.dll",
+      "length": 41256,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20616,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 48936,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12257,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22864,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 130948,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 486696,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 60836,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 207184,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10660,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 18216,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10221,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17744,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18499,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 42280,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/de/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19645,
+      "fullName": "tools/net10.0/any/de/Microsoft.CodeAnalysis.resources.dll",
+      "length": 42832,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20488,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 48936,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12080,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22312,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 125899,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 475944,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 59156,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 204112,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10615,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 17744,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10212,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18278,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 41768,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/es/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19233,
+      "fullName": "tools/net10.0/any/es/Microsoft.CodeAnalysis.resources.dll",
+      "length": 42280,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20605,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 49488,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12190,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22824,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 128216,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 489808,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 60314,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 211280,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10665,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 18216,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10270,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18501,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 42832,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/fr/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19452,
+      "fullName": "tools/net10.0/any/fr/Microsoft.CodeAnalysis.resources.dll",
+      "length": 42792,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20428,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 48976,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12077,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22312,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 124309,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 482128,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 59066,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 206160,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10602,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 18216,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10222,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17744,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18223,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 42280,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/it/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19167,
+      "fullName": "tools/net10.0/any/it/Microsoft.CodeAnalysis.resources.dll",
+      "length": 42792,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20724,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 50984,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12264,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 23376,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 127898,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 531752,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 59661,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 217384,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10737,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 18216,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10312,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18423,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 44840,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ja/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19497,
+      "fullName": "tools/net10.0/any/ja/Microsoft.CodeAnalysis.resources.dll",
+      "length": 45352,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20261,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 47912,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12097,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22312,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 122461,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 487208,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 57558,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 202024,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10679,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 18216,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10270,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18147,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 42280,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ko/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19090,
+      "fullName": "tools/net10.0/any/ko/Microsoft.CodeAnalysis.resources.dll",
+      "length": 42792,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20780,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 48936,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12239,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22352,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 130326,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 488784,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 60706,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 203560,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10726,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 18256,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10266,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18572,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 42280,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pl/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19637,
+      "fullName": "tools/net10.0/any/pl/Microsoft.CodeAnalysis.resources.dll",
+      "length": 42832,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20373,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 48424,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12131,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22352,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 125216,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 467240,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 58940,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 202024,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10618,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 17744,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10221,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17744,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18202,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 41768,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19222,
+      "fullName": "tools/net10.0/any/pt-BR/Microsoft.CodeAnalysis.resources.dll",
+      "length": 41768,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 21328,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 57128,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12522,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 24360,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 141455,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 641872,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 64346,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 268072,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10944,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 19280,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10363,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 18216,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19034,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 47440,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/ru/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20457,
+      "fullName": "tools/net10.0/any/ru/Microsoft.CodeAnalysis.resources.dll",
+      "length": 51536,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/runtimes/browser/lib/net10.0/System.Text.Encodings.Web.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 30227,
+      "fullName": "tools/net10.0/any/runtimes/browser/lib/net10.0/System.Text.Encodings.Web.dll",
+      "length": 66344,
+      "name": "System.Text.Encodings.Web.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/runtimes/win/lib/net10.0/System.Diagnostics.EventLog.Messages.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 13453,
+      "fullName": "tools/net10.0/any/runtimes/win/lib/net10.0/System.Diagnostics.EventLog.Messages.dll",
+      "length": 800592,
+      "name": "System.Diagnostics.EventLog.Messages.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/runtimes/win/lib/net10.0/System.Diagnostics.EventLog.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 76883,
+      "fullName": "tools/net10.0/any/runtimes/win/lib/net10.0/System.Diagnostics.EventLog.dll",
+      "length": 180048,
+      "name": "System.Diagnostics.EventLog.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20458,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 47952,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12094,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 22312,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 124743,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 463144,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 59044,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 197968,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10598,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10181,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18150,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 41256,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/tr/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19102,
+      "fullName": "tools/net10.0/any/tr/Microsoft.CodeAnalysis.resources.dll",
+      "length": 41256,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20171,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 45904,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 12055,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 21840,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 119891,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 411984,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 56980,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 176936,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10579,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10200,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17232,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18036,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 39208,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18859,
+      "fullName": "tools/net10.0/any/zh-Hans/Microsoft.CodeAnalysis.resources.dll",
+      "length": 38696,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 20180,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.CSharp.Features.resources.dll",
+      "length": 45904,
+      "name": "Microsoft.CodeAnalysis.CSharp.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 11965,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll",
+      "length": 21800,
+      "name": "Microsoft.CodeAnalysis.CSharp.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 120577,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.CSharp.resources.dll",
+      "length": 411432,
+      "name": "Microsoft.CodeAnalysis.CSharp.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Features.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 57532,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Features.resources.dll",
+      "length": 178472,
+      "name": "Microsoft.CodeAnalysis.Features.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10548,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Scripting.resources.dll",
+      "length": 17704,
+      "name": "Microsoft.CodeAnalysis.Scripting.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 10140,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll",
+      "length": 17192,
+      "name": "Microsoft.CodeAnalysis.Workspaces.MSBuild.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18004,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.Workspaces.resources.dll",
+      "length": 39248,
+      "name": "Microsoft.CodeAnalysis.Workspaces.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.resources.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 18849,
+      "fullName": "tools/net10.0/any/zh-Hant/Microsoft.CodeAnalysis.resources.dll",
+      "length": 38696,
+      "name": "Microsoft.CodeAnalysis.resources.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12986,
+      "fullName": ".signature.p7s",
+      "length": 12986,
+      "name": ".signature.p7s"
+    }
+  ],
+  "packageTypes": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.11.22.39.53/dotlens.mcp.1.2.0.json#packagetypes/DotnetTool",
+      "@type": "PackageType",
+      "name": "DotnetTool"
+    }
+  ],
+  "tags": [
+    "mcp",
+    "roslyn",
+    "csharp",
+    "dotnet",
+    "code-analysis",
+    "ai",
+    "semantic-analysis"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

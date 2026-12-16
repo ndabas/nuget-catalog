@@ -1,0 +1,281 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Duran Serkan KILIÇ",
+  "catalog:commitId": "200af576-2b86-4bb0-a408-545cf1d051e0",
+  "catalog:commitTimeStamp": "2026-12-15T19:47:53.2711254Z",
+  "created": "2026-12-15T19:40:22.84Z",
+  "description": "DRN.Framework.Hosting  \n  \n## Commit Info  \nAuthor: Duran Serkan KILIÇ  \nDate: 2026-12-15 22:20:39 +0300  \nHash: 7f4400f7cdc61360b61055c4209b39083dfb46df",
+  "id": "DRN.Framework.Hosting",
+  "isPrerelease": true,
+  "lastEdited": "2026-12-15T19:47:26.517Z",
+  "licenseExpression": "GPL-3.0-only",
+  "licenseUrl": "https://licenses.nuget.org/GPL-3.0-only",
+  "listed": true,
+  "packageHash": "F7FVCNo5haQEq3xhTnQtgS+/DhOzjRvNTa3X/Pf+/OcEzHzF+tdfyj+COoQUSTcafeIh4RzWVLZZgNBA80bGvw==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 1324213,
+  "published": "2026-12-15T19:40:22.84Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "## Version 0.11.0\n\n### Breaking Changes\n\n- Requires .NET 11. The accessor generator requires a .NET 10 or newer compiler host with Roslyn 5.12.\n- **Configuration failures.** Catch `ConfigurationException` for missing endpoint bindings, missing or ambiguous MVC metadata, unresolved OpenAPI document routes, blank rate-limit policy names and invalid Identity setup. This includes incompatible cookie settings, MFA routes, stores, token providers and antiforgery configuration. These failures map to HTTP 500. URL generation failures caused by supplied route values still throw `InvalidOperationException`.\n- **Reverse proxies.** DRN trusts one loopback hop and processes only forwarded client IP, protocol and prefix by default. Set `ForwardedHeaders:KnownIPNetworks` or `KnownProxies` and adjust `ForwardLimit` for your proxy chain. Preserve `Host` or enable `XForwardedHost` with strict `AllowedHosts`.\n- **Razor assets.** Slash-prefixed URLs on `link`, `script`, `img`, `audio`, `video`, `source` and `track` now include the deployment prefix by default. Set `drn-asset=\"false\"` for origin-root assets. Use `~/` to disambiguate an asset directory that matches the deployment prefix.\n- **Identity setup.** Replace `AddIdentityApiEndpoints<TUser>()` with `AddDrnIdentity<TUser>()` for DRN claims and MFA renewal. Full registration requires Identity schema v3 or later and confirmed email. Move renewal and stamp overrides to `ConfigureIdentityOptions` under `options.Renewal`.\n- **Custom Identity hosts.** With `AddDrnIdentityApiEndpoints<TUser>()`, replace `RequireConfirmedEmail` and `EnableMfaPolicies` with `AddConfirmedEmailAuthentication<TUser>()` and `AddDrnIdentityMfaPolicies()`, respectively. Pass `maxSessionLifetime` (see **Application cookies** below) and the former `IdentityApiScheme` value, or omit it for the `DefaultIdentityApiScheme` behavior.\n- **Login.** `Login` uses email exclusively when the store supports it. Before upgrading, correct stored addresses that fail `IdentityApiHelper.IsValidEmail`, including confirmed accounts. Invalid addresses block login, recovery and confirmation. Both DRN registrations require `RequireUniqueEmail = true`. Resolve duplicate normalized emails and add a unique index.\n- **Sign-in failures.** Handle `UnavailableSignInResult` from `DrnSignInManager`. Password check outages produce the same HTTP 401 or invalid login page as rejected credentials. A failed lockout write no longer triggers a second password hash. After password verification, unavailable verification or authenticator provisioning returns HTTP 503. Retry later with fresh proof.\n- **Sign-out overrides.** Forced revocation now invokes parameterless `DrnSignInManager.SignOutAsync()`. Call `await base.SignOutAsync()` exactly once in overrides. Skip remote logout and redirects when `IsForcedSignOut` is true. Remove duplicate revocation audits and recursive calls to forced sign-out helpers.\n- **Registration.** Send only `email` to `Register`. Use `RegisterEmailRequest` in overrides. After confirmation, pass the emailed code to `Reset` to set the first password. First confirmation rejects existing passwords. [Clear untrusted credentials and revoke pending sessions](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#upgrading-pending-registrations) before reactivation.\n- **Production startup.** Configure explicit persistent, encrypted Data Protection keys (implicit local-profile, Windows Registry, and DPAPI fallbacks are rejected outside Development unless `DrnIdentityOptions.ValidateDataProtection` is supplied) and a scoped `IUserStore<TUser>` supporting atomic writes and serialized attempts. Startup checks that requests share one store instance internally and use distinct instances across scopes. See [production storage](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#production-storage).\n- **Confirmation links.** GET `ConfirmEmail` displays a form. POST to its `ApplyConfirmation` action URL with the antiforgery cookie, even when a signed-in browser opened the link from external mail. The routes share a path by default. First confirmation sends the password setup code without a second charge against the mail IP quota. Move confirmation overrides to `ApplyConfirmation` or `ConfirmAccountEmailAsync`. The default confirmation and password reset tokens expire after one hour.\n- **Queued mail.** Registration, resends, password codes and email changes acknowledge requests before delivery. After 1,024 distinct IPs in a minute, additional IPs share five requests until the window resets. Matching messages have a one-minute cooldown after delivery. Registration reserves capacity before account creation. A full or closed queue returns HTTP 503 at admission. Hosts without DRN Identity or fallback delivery must call `IdentityEmailDelivery.RegisterResendQueue(services)`.\n- **Credential checks.** Send `oldPassword` when changing email or password via `PostInfo`. Login passwords are limited to 1,024 characters. DRN limits Identity POST requests to 20 per IP per minute by default (`DrnAppFeatures:DrnRateLimit:IdentityPermitLimit`). Locked accounts and stale security stamps invalidate authentication on the next request with `AddDrnIdentity`.\n- **Identity APIs.** Add attribute routes to management and password controllers. Invalid input returns validation Problem Details. Cookie authorization failures return 401 or 403. Only `Forgot` and `Reset` grant anonymous access on the password controller. Reset codes allow 8,192 characters, new passwords 1,024 and login recovery codes 64.\n- **Account changes.** After each cookie sign-in, including MFA setup, call `GetAntiforgeryToken`. Send its header token and cookie with `PostInfo` and `TwoFactorAuth`. Authenticated bearer clients are exempt. Default email changes and factor removal require a shared, scoped `IStagedIdentityStore<TUser>`. Custom atomic removal overrides still require fresh proof for enrolled accounts.\n- **Authenticator codes.** Use a different code for each enrollment, login and factor change. Send a fresh `TwoFactorCode` to disable an enrolled factor, reset its key or regenerate recovery codes. Saved recovery codes grant sign-in only. Plan for lost authenticators before upgrading. Failed attempts share Identity lockout. Keep lockout enabled and upgrade stores to `IIdentityAttemptStore<TUser>`. Start sign-in and factor changes outside an active store attempt. [Drain older instances before cutover](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#fresh-authenticator-proof).\n- **Authenticator setup.** Display `SharedKey` before enabling MFA. The API hides it afterward. Setup-key resets renew matching application cookies (including setup cookies and optional MFA sessions) after the key commits and reject invalid cookie resets with `InvalidToken` before writing. `TwoFactorAuth` returns 503 when provisioning or verification is unavailable. Retry later using the existing setup session. `DrnSignInManager` preserves browser challenge cookies on commit failure. Database failures during recovery-code issuance fail enrollment. Request `ResetRecoveryCodes` separately after MFA sign-in. Combining it with `Enable = true` returns 400. Rejected replacements preserve existing recovery codes. Disabling or resetting a factor rotates the key, clears recovery codes and revokes the matching local cookie session.\n- **Session renewal.** Principal factories must issue the configured user ID for the account. Stored profile claims no longer prove MFA or authentication time. Sign in again after stamp rotation or when verified evidence is missing. Explicit refresh rejects stale or restricted credentials.\n- **Application cookies.** `Identity.Application` sessions default to a 24-hour cap through sign-in callbacks and renewal. Call `AddDrnIdentityMfaPolicies(maxSessionLifetime, ...)` after `AddDrnIdentity` to set a cap from one second through 365 days. Identity cookies require HTTPS outside Development and use `__Host-` on root deployments when secure, scoped to `/`, without a domain, and not already prefixed. Configure transport on the scheme. Incompatible per-request overrides now throw. Users must sign in again if the cookie name changes or their cookie lacks a session start. See [application cookie defaults](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#application-cookie-defaults). DRN hosts discover marked login and logout pages and the access-denied page. Startup checks page mappings only for paths left to discovery. MVC TempData preserves denied request references by default.\n- **Restricted MFA.** Setup and challenge helpers require local `Identity.Application` cookie sign-in. Select the application scheme and disable sign-in forwarding before calling them. Challenge redirects replace configured `ReturnUrl` and `RememberMe` values with submitted, validated values. `RedirectToMfaChallengeAsync` checks return URLs without resolving `IUrlHelperFactory`, so missing or nonlocal challenge destinations raise `ConfigurationException` before sign-in.\n- **Logging.** DRN shuts down its isolated NLog factories on disposal by default. Keep `ShutdownOnDispose` enabled when supplying custom provider options for these factories. Callers retain ownership of existing `NLogLoggerProvider` instances during discovery and startup failure.\n- **Cookie callbacks.** Use `ConfigureApplicationCookie` for callbacks or a scoped `EventsType`. Replacing required MFA events in `PostConfigure` fails startup. Confirmed-email checks reject `ForwardAuthenticate`, `ForwardDefault` and `ForwardDefaultSelector` on `Identity.Application`.\n- **Authorization.** `MfaRequirement` is sealed. Implement `IAuthorizationRequirement` separately and combine requirements in the policy. Update audit filters from `mfa_requirement` to `mfa_required`.\n- **Typed accessors.** End every `DrnProgramBase<TProgram>` subclass name with `Program` (`DRNHOSTING002`). Replace `EndpointCollectionBase<TProgram>` with [generated endpoint and page roots](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#automatic-hosted-accessors). Return the singleton from `ConfigureEndpointCollection`, move custom members to partial classes and use `IEndpointAccessor` for catalog access.\n- **Static assets.** Runtime compression, compression hooks, startup prewarming and `IViteManifest.WarmReport` are gone. Precompress at build time. Set each Vite entry's `hash` to the Base64 SHA-256 digest of the original bytes. Deploy the original or, for `brotliOnly`, the `.br` file. Keep manifest and asset paths free of symbolic links.\n- **MFA navigation.** Replace `ConfigureMFARedirection()` with `options.MfaRedirection.Enabled = true` in `ConfigurePages`. Set `MfaSetupUrl` or `MfaLoginUrl` for any destination without a unique static route to an [Identity MFA Razor Page](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#identity-mfa-razor-pages). `LoginUrl` and `LogoutUrl` default to the `Identity.Application` cookie paths. `AppPages` defaults to the generated page collection. Override it for custom routes and include a path besides login and logout. Custom pipelines use `UseMiddleware<MfaRedirectionMiddleware>()` and resolve `IOptions<DrnPageOptions>` in place of `MfaRedirectionOptions`.\n- **Browser pages.** `ConfigurePages` receives provisional MVC defaults for error pages and, with confirmation services, the confirmation result. Call base `ValidateEndpoints` to check each host's mapped pages. Resolve multiple matches by assigning a page name or `null` to disable that page.\n- **Page collections.** `PageCollectionBase<T>.All` now returns `IReadOnlySet<string>`. Replace mutations with an assignment to `DrnPageOptions.AppPages`. Select exact browser paths for Areas and aliases. Inferred MFA destinations with competing literal GET endpoints require an explicit choice.\n- **Page rendering.** Custom `IPageUtils` implementations must add `RenderPageAsync<TModel>(string, Action<TModel>, HttpContext?)`.\n- **Developer diagnostics.** Detailed exception pages and their JSON fallback require Development, completed MFA and either `SystemAdmin` or `TestPagesAccess=true`. Stricter `DeveloperExceptionAccess.Policy` rules apply. Protect previews with `[DeveloperExceptionPreview]`, check links with `DeveloperExceptionAccess.AllowsAsync` and drop the environment argument from `ExceptionPageAccessor.IsExceptionPage(path)`.\n- **API errors.** API failures now use `application/problem+json` with `requestId` in every environment. Set `DrnApiErrorOptions.PathPrefixes` for unmatched routes. Override `WriteProductionErrorResponseAsync` for browser and opted-out exceptions.\n- **Request logs.** Scoped logs omit request bodies and record query names only by default. Use `[LogQueryParams(\"page\", \"sort\")]` to include selected values. Diagnostic buffering excludes all form bodies, including non-Identity forms, regardless of buffering settings. Detailed exception pages omit all form bodies and suppress queries on Identity and other sensitive endpoints.\n- **Swagger.** OpenAPI defaults to 3.2. Select `OpenApiSpecVersion.OpenApi3_1` in `ConfigureSwaggerEndpointOptionsAction` for older tools. The UI uses the fallback policy unless you set `AuthorizationPolicy`. Prefix segments allow only ASCII letters, digits, hyphens and underscores.\n\n### New Features\n\n- **Cookie names.** Use [`settings.GetCookieName(\"Preferences\")`](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#cookies-and-consent) from `DRN.Framework.Hosting.Extensions` for application-specific cookies. The purpose must be a nonempty HTTP token.\n- **Identity.** `AddDrnIdentity<TUser>()` includes default and fallback MFA policies and email delivery. For [custom policies](https://github.com/duranserkan/DRN-Project/blob/master/DRN.Framework.Hosting/README.md#custom-identity-registration), use `AddDrnIdentityApiEndpoints<TUser>()`. Extend confirmed-email checks for cookies, bearer tokens and refresh tokens with `IConfirmedEmailTicketValidator<TUser>`.\n- **Email.** Configure `Smtp` or supply `IEmailSender<TUser>`. The fallback requires encrypted SMTP and a non-local sender domain in Staging and Production. Use `ResendConfirmationEmailPageModel<TUser>` for resends. Configure the result page and local success or failure redirects under `DrnPageOptions.Confirmation`. The subject and resend settings belong to `DrnIdentityOptions.EmailConfirmation`.\n- **MFA.** Use `IMfaChallengeHandler` for step-up challenges, `MfaClaimPreservation` for refresh and `[NoReferrer]` on sensitive callbacks. Override `OnTwoFactorSignInVerifiedAsync` to update roles before sign-in. Pass `issuedClaimValue` for multi-value claim mappings. Use `IdentityMfaPolicy.CreatePartialMfaCookieProperties` and `DrnSignInManagerExtensions.SignInForMfaSetupAsync`/`SignInForMfaChallengeAsync` for five-minute restricted MFA cookies, `DrnSignInManagerExtensions.SignOutForRevocationAsync` (or `DrnSignInManager<TUser>.SignOutAsync` revocation overloads) for single-event forced sign-out audits and `IdentityApiHelper.PerformMissingAccountCheck<TUser>` for timing-consistent skipped-hash login failures.\n- **MFA pages.** Derive from `LoginPageModel<TUser>`, `EnableAuthenticatorPageModel<TUser>` and `LoginWith2FaPageModel<TUser>`, and use `IdentityPageModelExtensions` (`AddIdentityErrors`, `PageWithIdentityErrors`, `RedirectToMfaSetupAsync`, `RedirectToMfaChallengeAsync`) for form errors and restricted MFA redirects. In `DrnProgramBase` hosts, `LoginPageName`, `LogoutPageName`, `MfaSetupPageName` and `MfaChallengePageName` default to discovered Identity pages and can be overridden explicitly. The enrollment issuer defaults to the host application name without DRN settings. Check `CanGenerateCodes` before offering replacement. Enrollment can complete without issuing codes. Forced sign-out clears the local cookie even when logout is forwarded.\n- **Audits.** Events 7404 through 7409 cover sign-in failures, lockouts, factor changes, recovery, revocation and completed two-factor sign-ins. Transactional sign-in reports lockouts after commit. Failed recovery writes, corrupt replay state and clock rollback during sign-in emit a single 7404 event with reason `verification_unavailable` without charging a guess. Check `IdentityAuditCaptureUnavailable` for incomplete data.\n- **Startup.** Register `IDrnStartupCheck` to validate host dependencies.\n- **Endpoints.** Web SDK hosts generate typed accessors for controllers and Razor Pages. Customize them with `AccessorGroup`, `AccessorController` and `AccessorMember`. Generate prefix-aware URLs with `Url.Endpoint`, `LinkGenerator.GetUriByEndpoint`, `HttpRequest.ApplicationUrl` or `ApplicationUrlTagHelper`.\n- **Source-Known controllers.** Use `SourceKnownController` for reads and writes or limit access with `SourceKnownReadOnlyController` or `SourceKnownWriteOnlyController`. Require a named policy on every exposed action.\n- **Problem Details.** Set public defaults with `ScopeContext.Problem`. Enable HTMX errors with `DrnApiErrorOptions.HandleHtmxRequests`. Apply `[DisableDrnProblemDetails]` to opt out of formatting and Swagger error metadata.\n- **Browser errors.** Configure 400, 404, 429 and 5xx pages with `ConfigurePages` (`BadRequestPageModel`, `NotFoundPageModel`, `TooManyRequestsPageModel` and `ServerErrorPageModel`). Use `AccessDeniedPageModel` and `PreserveAccessDeniedRequestId()` for 403 redirects. `ClientErrorControllerBase` accepts authenticated reports and logs URL origins only. Defaults are 3,600 bytes and five reports per user per minute with rate limiting enabled.\n- **HTMX.** `HttpResponse.SendToast` emits `showToast` while preserving other `HX-Trigger` events.\n- **Swagger.** Set `AddSwaggerUI = false` to serve documents alone. Customize the tab icon with `DrnPageOptions.FaviconUrl`. Schemas describe pagination and 400 Problem Details.\n- **Asset paths.** The configured favicon accepts `/images/icon.svg` or `~/images/icon.svg`. Vite script and link helpers and `ViteManifest.GetManifestItem` accept `buildwww/` and `node_modules/` entries with an optional `/` or `~/` prefix.\n- **Static files.** Use `DrnStaticFileHeaderOptions` to set or remove headers by exact path.\n\n### Changed\n\n- Static `/robots.txt` requires cache revalidation by default.\n- Confirmation responses and method-rejected queries use `no-referrer`. Detailed diagnostics omit queries for unmatched routes and rejected methods.\n- HTTP and startup logs redact classified values within capture limits. URL capture strips credentials. A missing `Request_IpAddress` is now an empty string.\n- Identity and MFA scopes retain the first verified `IdentityAuditUserId`, including on rejected resets for known accounts. Conflicting claims no longer identify a request or sign-out account.\n- Queued email warnings carry the request's `OriginCorrelationId` when available. Email-change warnings preserve the verified account ID as `ChangeUserId` unless it is blank or contains `@`. Custom stores should use opaque, nonsecret IDs because phone-like values remain visible.\n- `IdentityMailSuppressionReason` records caller limits, missing tenants and recipient cooldowns. Registration cooldowns emit no separate audit event. Email-change audits distinguish suppression (`email_change_suppressed`, including `CanSendEmailChangeAsync` denials) from queue failures (`email_change_dispatch_failed`).\n- Swagger tab titles default to the API name and version. Schemas for `long` and `long?` accept numbers and decimal strings.\n- Default rate limits are 2,500 tokens per minute before authentication and 250 afterward. Rejection logs include rule actions. Diagnostic capture skips the native partition to protect raw keys.\n\n### Bug Fixes\n\n- Failed startup validation releases the built application, its services and independent web-root provider. Failed host construction releases original and replacement root providers and isolated NLog targets.\n- When first confirmation overlaps password recovery, a failed lookup or diagnostic cleanup can no longer discard the pending setup check while time remains. A later confirmation needs fresh capacity after cancellation. Setup delivery warnings use the confirmation request's correlation ID.\n- Bearer-only hosts can redeem recovery codes without registering auxiliary cookies. Stock sign-in managers on the login page audit password failures and lockouts and clear remembered clients under mandatory MFA.\n- Application names containing non-ASCII letters now produce valid Identity, antiforgery, consent and culture cookie names. Existing valid names stay unchanged.\n- Local MFA destinations such as `~/verify?step=2` match their request paths without redirecting back to themselves. Login and logout exclusions use the same matching rules. Inferred Razor and cookie routes preserve spaces, literal percent signs and non-ASCII characters through redirects and `ReturnUrl` handling.\n- MFA navigation preserves known API responses, unmatched routes, started challenges and authenticated access under MFA-exempt policies. Pending sessions remain restricted.\n- Registration, resends and recovery use the stored address ([CVE-2026-70175](https://github.com/dotnet/aspnetcore/security/advisories/GHSA-x3vp-85cm-q97r)). Responses conceal duplicate identifiers, unknown accounts and missing addresses. A pending recovery request no longer drops the first password code when confirmation completes during lookup. Email changes can be retried after stamp rotation.\n- With optional MFA, bearer clients can retrieve the authenticator key and enable MFA with one token. Creating a missing key at password login invalidates earlier sessions. Sign in again after enrollment.\n- Global MFA ignores remembered clients and requires a usable second factor for enrolled accounts. Failed API challenges clear pending sign-in. Pending credentials work only for enrollment or challenge, even with optional MFA.\n- Rejected authenticator changes roll back earlier writes in the same attempt. Enrollment rolls back if a failed recovery-code request may have saved an undisclosed batch. Unavailable authenticator verification no longer counts toward account lockout.\n- After direct authenticator verification rejects an account with lockout disabled, `UserManager` can re-enable lockout on the same user in the same EF scope.\n- Setup and challenge cookies retain their restriction and original expiry through stamp validation. Authenticator setup rejects account or issuer mismatches before key rotation. Failed stamp checks clear local sessions even with sign-out forwarding.\n- `TwoFactorAuth` completes verified enrollment even when the recovery code count is unavailable. It preserves existing codes and reports `RecoveryCodesLeft = 0` for that response.\n- By default, stamp renewal clears cookies with conflicting pending MFA states. Renewal preserves restrictions across casing differences in the authentication method claim type and keeps the MFA marker and `auth_time` together on the same identity and issuer.\n- `DrnSignInManager` keeps the built-in `ScopedUser` aligned with `HttpContext.User` after sign-in, refresh and sign-out.\n- `IdentityPasswordRecovery.ResetAsync` now propagates store and provider format errors. Malformed reset codes still return an invalid-token result.\n- Recovery checks eligibility and lockout before redemption. Invalid codes count toward lockout. Blank codes fail authentication. External sign-in preserves the original provider.\n- Audit failures no longer interrupt authorization, lockout or completed account changes. Failed page rendering after successful confirmation returns plain-text success.\n- `Path(Guid, template)` honors custom placeholders. Actions can have multiple route selectors.\n- Swagger omits bearer requirements for anonymous actions. Swagger, developer assets, navigation, sign-in redirects and Vite URLs preserve deployment prefixes.\n- Developer pages show correct source lines and line breaks, support keyboard navigation and fix JSON viewer controls, highlighting and CSP nonces. Prior JSON serialization no longer breaks exception handling.\n- Started responses preserve the original exception. Access-denied redirects preserve the request reference with custom `HttpContext.Items` dictionaries and skip TempData writes once headers have been sent. Scoped logs report the final status, including 302 redirects converted to 303. Buffered bodies survive short reads.\n- Razor rendering honors `_ViewStart`, layouts and endpoint links on unmatched requests. `NonceTagHelper` omits empty nonces.\n\n---\n\nDocumented with the assistance of [DiSC OS](https://github.com/duranserkan/DRN-Project/blob/develop/.agent/rules/DiSCOS.md)\n\n---\n**Semper Progressivus: Always Progressive**",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#repository",
+    "commit": "7f4400f7cdc61360b61055c4209b39083dfb46df",
+    "type": "git",
+    "url": "https://github.com/duranserkan/DRN-Project"
+  },
+  "verbatimVersion": "0.11.0-preview014",
+  "version": "0.11.0-preview014",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#dependencygroup/net11.0/drn.framework.utils",
+          "@type": "PackageDependency",
+          "id": "DRN.Framework.Utils",
+          "range": "[0.11.0-preview014, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#dependencygroup/net11.0/nlog.targets.network",
+          "@type": "PackageDependency",
+          "id": "NLog.Targets.Network",
+          "range": "[6.2.2, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#dependencygroup/net11.0/nlog.web.aspnetcore",
+          "@type": "PackageDependency",
+          "id": "NLog.Web.AspNetCore",
+          "range": "[6.3.0, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#dependencygroup/net11.0/netescapades.aspnetcore.securityheaders",
+          "@type": "PackageDependency",
+          "id": "NetEscapades.AspNetCore.SecurityHeaders",
+          "range": "[1.3.1, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#dependencygroup/net11.0/swashbuckle.aspnetcore",
+          "@type": "PackageDependency",
+          "id": "Swashbuckle.AspNetCore",
+          "range": "[11.0.1, )"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#DRN.Framework.Hosting.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 10194,
+      "fullName": "DRN.Framework.Hosting.nuspec",
+      "length": 26582,
+      "name": "DRN.Framework.Hosting.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 53035,
+      "fullName": "README.md",
+      "length": 158863,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#RELEASE-NOTES.md",
+      "@type": "PackageEntry",
+      "compressedLength": 16401,
+      "fullName": "RELEASE-NOTES.md",
+      "length": 44075,
+      "name": "RELEASE-NOTES.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#analyzers/dotnet/cs/DRN.Framework.Hosting.Generators.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 29136,
+      "fullName": "analyzers/dotnet/cs/DRN.Framework.Hosting.Generators.dll",
+      "length": 66560,
+      "name": "DRN.Framework.Hosting.Generators.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#build/DRN.Framework.Hosting.PackageAssets.json",
+      "@type": "PackageEntry",
+      "compressedLength": 1758,
+      "fullName": "build/DRN.Framework.Hosting.PackageAssets.json",
+      "length": 16992,
+      "name": "DRN.Framework.Hosting.PackageAssets.json"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#build/DRN.Framework.Hosting.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 82,
+      "fullName": "build/DRN.Framework.Hosting.targets",
+      "length": 91,
+      "name": "DRN.Framework.Hosting.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#build/Microsoft.AspNetCore.StaticWebAssets.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 240,
+      "fullName": "build/Microsoft.AspNetCore.StaticWebAssets.targets",
+      "length": 467,
+      "name": "Microsoft.AspNetCore.StaticWebAssets.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#buildMultiTargeting/DRN.Framework.Hosting.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 76,
+      "fullName": "buildMultiTargeting/DRN.Framework.Hosting.targets",
+      "length": 85,
+      "name": "DRN.Framework.Hosting.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#buildTransitive/DRN.Framework.Hosting.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 976,
+      "fullName": "buildTransitive/DRN.Framework.Hosting.targets",
+      "length": 3012,
+      "name": "DRN.Framework.Hosting.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#lib/net11.0/DRN.Framework.Hosting.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 711945,
+      "fullName": "lib/net11.0/DRN.Framework.Hosting.dll",
+      "length": 2926592,
+      "name": "DRN.Framework.Hosting.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#lib/net11.0/DRN.Framework.Hosting.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 26870,
+      "fullName": "lib/net11.0/DRN.Framework.Hosting.xml",
+      "length": 157694,
+      "name": "DRN.Framework.Hosting.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/css/error-page.css",
+      "@type": "PackageEntry",
+      "compressedLength": 1524,
+      "fullName": "staticwebassets/css/error-page.css",
+      "length": 5575,
+      "name": "error-page.css"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/error-page-icon.svg",
+      "@type": "PackageEntry",
+      "compressedLength": 144,
+      "fullName": "staticwebassets/error-page-icon.svg",
+      "length": 180,
+      "name": "error-page-icon.svg"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/js/error-page.js",
+      "@type": "PackageEntry",
+      "compressedLength": 853,
+      "fullName": "staticwebassets/js/error-page.js",
+      "length": 2273,
+      "name": "error-page.js"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/jsoneditor/Notes",
+      "@type": "PackageEntry",
+      "compressedLength": 755,
+      "fullName": "staticwebassets/jsoneditor/Notes",
+      "length": 1273,
+      "name": "Notes"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/jsoneditor/img/jsoneditor-icons.svg",
+      "@type": "PackageEntry",
+      "compressedLength": 5052,
+      "fullName": "staticwebassets/jsoneditor/img/jsoneditor-icons.svg",
+      "length": 31482,
+      "name": "jsoneditor-icons.svg"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/jsoneditor/json-editor-darktheme.css",
+      "@type": "PackageEntry",
+      "compressedLength": 521,
+      "fullName": "staticwebassets/jsoneditor/json-editor-darktheme.css",
+      "length": 2013,
+      "name": "json-editor-darktheme.css"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/jsoneditor/json-editor.css",
+      "@type": "PackageEntry",
+      "compressedLength": 6626,
+      "fullName": "staticwebassets/jsoneditor/json-editor.css",
+      "length": 41899,
+      "name": "json-editor.css"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#staticwebassets/jsoneditor/json-editor.js",
+      "@type": "PackageEntry",
+      "compressedLength": 440585,
+      "fullName": "staticwebassets/jsoneditor/json-editor.js",
+      "length": 2176506,
+      "name": "json-editor.js"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.15.19.47.53/drn.framework.hosting.0.11.0-preview014.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12986,
+      "fullName": ".signature.p7s",
+      "length": 12986,
+      "name": ".signature.p7s"
+    }
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

@@ -1,0 +1,225 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Vlad Khorikov",
+  "catalog:commitId": "2daae6ea-fe7f-4d1c-85ea-a95d65166615",
+  "catalog:commitTimeStamp": "2026-12-17T00:33:10.2907499Z",
+  "created": "2026-12-17T00:28:00.183Z",
+  "description": "Opinionated C# lint and format rules, enforced at build time: custom Roslyn analyzers and a shared .editorconfig, applied by dotnet format. Also the shared base types (Result, Entity, ValueObject, AggregateRoot) and runtime null checks (NullGuard).",
+  "id": "Nitpick",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-17T00:32:33.573Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "5FaQZ0RTCBZ4SSkDWKQ3u3JZAoa5vP/DiDS86PthT6j6nhuM9e9tJCnGBeZY9x4G4hbP9D629CCsNvM0/sQoMQ==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 136715,
+  "projectUrl": "https://github.com/vkhorikov/Nitpick",
+  "published": "2026-12-17T00:28:00.183Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "- **Apps and test projects start with the invariant culture** instead of the machine's, so numbers, dates, parsing and casing come out the same everywhere. On a German machine, `double.Parse(\"1.5\")` gave 15 and `$\"{1234.5}\"` gave `1234,5`; now they give 1.5 and `1234.5`. Nothing to do: the package compiles a small generated file into each app and test project (not libraries, which run in an app that has it). What to know:\n  - It's a default. `CultureInfo.GetCultureInfo(\"de-DE\")` still works, code can set another culture, and ASP.NET's request localization still picks one per request.\n  - To use another culture, set `CultureInfo.DefaultThreadCurrentCulture` at the start of `Main`, or in a `[ModuleInitializer]` of your own in a test project. Tests that start such an app (`WebApplicationFactory`) run its `Main`, which changes the culture for the whole test run, so give the test project the same one.\n  - **An app that shows numbers, dates or money in the machine's own format stops doing that,** on an English machine too: `$\"{9.99m:C}\"` goes from `$9.99` to `¤9.99`. To keep it, give the app a `[ModuleInitializer]` with `CultureInfo.DefaultThreadCurrentCulture = CultureInfo.CurrentCulture;`. In `Main` it's too late: `CurrentCulture` is invariant by then.\n  - The language of .NET's own messages (`CurrentUICulture`) stays the machine's.\n  - CA1305 (say which culture) and CA1307 (say which comparison, where it's already character by character) are off for good (`none` in `.editorconfig`): with this default, what they report comes out the same on every machine.\n- **Nine more of Microsoft's rules that find likely bugs are on, all for a fix by hand.** They fail the build in every file that breaks them, tests included. The build stops at the first project that fails, so fixing its sites can bring up those of the projects that use it. On the Orchestrator there are 8 sites, all CA1310's.\n  - CA1001 (a class that holds a disposable isn't disposable): implement `IDisposable` and dispose the field. A disposable passed in through the constructor isn't reported.\n  - CA1310 (text compared by language rules): `name.EndsWith(\"Repository\")` becomes `name.EndsWith(\"Repository\", StringComparison.Ordinal)`. The same goes for `StartsWith`, `IndexOf`, `LastIndexOf` and `Compare` with a string; `x.CompareTo(y)` becomes `string.Compare(x, y, …)`, and an ignore-case `Compare` takes `OrdinalIgnoreCase`. Without a comparison they follow language rules, under the invariant culture too, and skip characters such as a null: `\"abc\".StartsWith(\"\\0\")` is true. To sort text people read, pass `StringComparison.InvariantCulture`, which keeps the order as it is. For a single character, the `char` overload (`StartsWith('a')`) is fine. **Not in an EF Core query:** a nested lambda there, `o.Lines.Any(l => l.Sku.StartsWith(\"A-\"))`, is reported too, but EF Core can't translate a comparison and throws when the query runs. Write `EF.Functions.Like(l.Sku, \"A-%\")`.\n  - CA2012 (a misused `ValueTask`): await it once. To use it twice, keep the result, or turn it into a `Task` with `.AsTask()`. Where the code reads `.Result` after checking that it's done, check it positively, `if (pending.IsCompletedSuccessfully)`: the rule doesn't understand the `== false` that NIT2001 (negate with `== false`) writes.\n  - CA2016 (pass on the cancellation token): `http.GetStringAsync(url)` in a method with a token becomes `http.GetStringAsync(url, token)`. In cleanup that has to run after a cancellation, write `CancellationToken.None`.\n  - CA2024 (`StreamReader.EndOfStream` in an async method): it blocks. Write `while (await reader.ReadLineAsync() is { } line)`.\n  - CA2201 (throwing `Exception`, or one the runtime throws itself, such as `NullReferenceException`): use a specific type, such as `InvalidOperationException`. A `new Exception(\"stub\")` in a test is reported too.\n  - CA2208 (an argument exception filled in wrongly): `ArgumentException` takes the message first, `ArgumentNullException` the name. The name has to be one of the method's parameters: for `item.Name`, write `nameof(item)`. If none of them is at fault, leave the name out (`new ArgumentException(\"…\")`) or throw `InvalidOperationException`.\n  - CA2215 (an overridden `Dispose` skips the base class): call the same method on the base, on every path: `base.Dispose()`, `base.Dispose(disposing)` or `base.DisposeAsync()`.\n  - CA2254 (a log message built with `$\"…\"`): write `LogInformation(\"Ticket {Id} done\", id)`. `LogError(ex, ex.Message)` and a helper that takes the message as a parameter are reported too: pass the text as a value, `LogInformation(\"{Message}\", message)`. If the helper also takes the values (`params object?[] args`), log directly at its callers instead.\n- **`fix-and-verify.sh` skips Microsoft's fixes for CA1001, CA2016 and CA2208.** CA1001's adds a `Dispose` that throws `NotImplementedException`, CA2016's also passes the token to cleanup that runs after a cancellation, which then doesn't happen, and CA2208's can write arguments that don't compile. The same fixes in an IDE need the same care.\n- **CA2214 (a constructor calls an overridable method) is off for good** (`none`): a base class may ask its derived class for a value while it's being built.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#repository",
+    "commit": "11882328c95cabdb6d69e96c1cb255d385e1683e",
+    "type": "git",
+    "url": "https://github.com/vkhorikov/Nitpick"
+  },
+  "verbatimVersion": "0.11.1",
+  "version": "0.11.1",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#dependencygroup/net10.0/fody",
+          "@type": "PackageDependency",
+          "id": "Fody",
+          "range": "[6.9.2, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#dependencygroup/net10.0/nodatime",
+          "@type": "PackageDependency",
+          "id": "NodaTime",
+          "range": "[3.3.1, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#dependencygroup/net10.0/nullguard.fody",
+          "@type": "PackageDependency",
+          "id": "NullGuard.Fody",
+          "range": "[3.1.1, )"
+        }
+      ],
+      "targetFramework": "net10.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#Nitpick.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3057,
+      "fullName": "Nitpick.nuspec",
+      "length": 6542,
+      "name": "Nitpick.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#.editorconfig",
+      "@type": "PackageEntry",
+      "compressedLength": 8222,
+      "fullName": ".editorconfig",
+      "length": 20391,
+      "name": ".editorconfig"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#.gitattributes",
+      "@type": "PackageEntry",
+      "compressedLength": 258,
+      "fullName": ".gitattributes",
+      "length": 391,
+      "name": ".gitattributes"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 1250,
+      "fullName": "README.md",
+      "length": 2664,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#scripts/fix-and-verify.sh",
+      "@type": "PackageEntry",
+      "compressedLength": 6207,
+      "fullName": "scripts/fix-and-verify.sh",
+      "length": 16253,
+      "name": "fix-and-verify.sh"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#scripts/nitpick-sync.sh",
+      "@type": "PackageEntry",
+      "compressedLength": 2465,
+      "fullName": "scripts/nitpick-sync.sh",
+      "length": 5670,
+      "name": "nitpick-sync.sh"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#analyzers/dotnet/cs/Nitpick.Analyzers.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 39120,
+      "fullName": "analyzers/dotnet/cs/Nitpick.Analyzers.dll",
+      "length": 93184,
+      "name": "Nitpick.Analyzers.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#analyzers/dotnet/cs/Nitpick.CodeFixes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 33968,
+      "fullName": "analyzers/dotnet/cs/Nitpick.CodeFixes.dll",
+      "length": 75776,
+      "name": "Nitpick.CodeFixes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#build/Nitpick.props",
+      "@type": "PackageEntry",
+      "compressedLength": 601,
+      "fullName": "build/Nitpick.props",
+      "length": 1243,
+      "name": "Nitpick.props"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#build/Nitpick.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 4745,
+      "fullName": "build/Nitpick.targets",
+      "length": 16255,
+      "name": "Nitpick.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#lib/net10.0/Nitpick.Common.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 19270,
+      "fullName": "lib/net10.0/Nitpick.Common.dll",
+      "length": 49664,
+      "name": "Nitpick.Common.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#lib/net10.0/Nitpick.Common.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 1513,
+      "fullName": "lib/net10.0/Nitpick.Common.xml",
+      "length": 5439,
+      "name": "Nitpick.Common.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.00.33.10/nitpick.0.11.1.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12984,
+      "fullName": ".signature.p7s",
+      "length": 12984,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "analyzers",
+    "roslyn",
+    "lint",
+    "formatting",
+    "editorconfig",
+    "code-style",
+    "result",
+    "ddd",
+    "nullguard"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

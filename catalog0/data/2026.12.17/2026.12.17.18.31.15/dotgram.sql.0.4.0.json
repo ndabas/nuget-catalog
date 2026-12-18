@@ -1,0 +1,190 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Igor Tkachev",
+  "catalog:commitId": "21705b4c-810c-40c9-837a-1e068ac55752",
+  "catalog:commitTimeStamp": "2026-12-17T18:31:15.4060061Z",
+  "copyright": "Copyright © 2026 Igor Tkachev",
+  "created": "2026-12-17T18:24:44.093Z",
+  "description": "SQL parsers written in .gram: ISO SQL:2023, SQL-92, Microsoft's T-SQL and PostgreSQL 18, all four building one tree of the standard's own constructs, with each dialect's own beside them.",
+  "iconFile": "icon.png",
+  "id": "DotGram.Sql",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-17T18:30:59.703Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "4srfKpFAOczkybel1laCg/IU1peH1kq6zewZlEd/NHrnl8IESpoc6mySa7bDoPQnqXK5Kta4cJW9kQzuS8Kn/w==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 10953177,
+  "projectUrl": "https://dotgram.github.io/dotgram/",
+  "published": "2026-12-17T18:24:44.093Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "0.4.0\n\nSince 0.3.0. A fourth parser, PostgreSqlParser, reads PostgreSQL 18 into the same tree, and PostgreSqlWriter prints it back.\n\nSECURITY\n\n- SqlStandardParser took time exponential in the nesting depth of POSITION_REGEX calls with START or AFTER nested in another one's search, valid and invalid texts alike, so a short text from an untrusted source could keep a thread busy for minutes or longer. Such a nest is now read in time that grows with its depth: what a lookahead read is remembered for the reading after it. 0.2.0 and 0.3.0 are affected; 0.1.0 is not, and neither are Sql92Parser, TransactSqlParser and PostgreSqlParser. There is no 0.3.x release with this fix.\n\nBREAKING CHANGES, and what to write instead\n\n- The tree takes PostgreSQL's constructs, and about 22 members of the 0.3.0 surface change with it (62 lines of the package's public API files in each target framework), by kind. Made nullable, where PostgreSQL leaves the part out: DataType.Interval.Qualifier (interval, interval(3), with an init-only Precision beside it), LiteralValue.Interval.Qualifier (INTERVAL '1 day'), Expression.Element.Index (a[:2]), Expression.Substring.From (SUBSTRING(a FOR 2)), Statement.SetNames.Value (SET NAMES with no value, no longer required) and IndexDefinition.Name (an index with no name); these compile unchanged and warn where read as non-null. Retyped: Expression.Extract.Field is an ExtractField?, with NamedField beside it for a field the enum does not name (EXTRACT(epoch FROM x)); LockingClause.Of is a SqlList<QualifiedName> (FOR UPDATE OF s.t), with Wait beside it; IndexDefinition.Columns is a SqlList<IndexElement>, a key with its collation, operator class, direction and null order; RoutineDesignator.ParameterTypes is Parameters, a SqlList<ParameterDefinition>? (f(IN a int, OUT text)). Renamed: OutputClause is ReturningClause.Output, nested in the new ReturningClause beside ReturningClause.Returned (PostgreSQL's RETURNING), and the Output member of Insert, Update, Delete and Merge is Returning. Reshaped drops: DropDomain and DropCollation name a list (Name is Names), say IfExists and may leave the behavior out (Behavior is a DropBehavior?); DropCast says IfExists, and its Behavior is a DropBehavior? too. The retyped, renamed and reshaped members break source and binary compatibility. Migration: new IndexElement(key, Direction: d) where a SortItem was handed in, and .Key and .Direction where one was read; a designator's type is parameter.Type, and the standard's and T-SQL's readers build a parameter with no mode and no name; [new QualifiedName(new Identifier(\"t\"))] for [new Identifier(\"t\")]; Returning for Output, and ReturningClause.Output for OutputClause; Names = [n] for Name = n; Behavior ?? DropBehavior.Restrict where a behavior is needed. docs/ast.md says which node each PostgreSQL construct builds.\n- The parsers' Outcome values change (Sql92Parser, SqlStandardParser, TransactSqlParser): NoMatch is 0 and Success 1, where Success was 0 and NoMatch 1 (Starved stays 2), so that a default Match is not a success. Source compiles unchanged; an assembly built against 0.3.0 that compares an Outcome reads a refusal as a success until it is built again. Rebuild everything that references the package, and do not store an Outcome as its number.\n\nNEW\n\n- PostgreSqlParser, in DotGram.Sql.PostgreSql, reads PostgreSQL 18 as the server's own parser reads it (gram.y and scan.l), what that parser's actions refuse included, and builds the tree of DotGram.Sql.Ast: a text the standard's parser and this one both read is the same tree. It reads expressions and data types (:: casts, $1 parameters, E'…', U&'…' and $$…$$ strings, operators by name and OPERATOR(s.+), arrays and slices); queries (DISTINCT ON, LIMIT and OFFSET, FOR UPDATE … SKIP LOCKED, ROWS FROM, LATERAL, WITH ORDINALITY); INSERT … ON CONFLICT, UPDATE, DELETE … USING and MERGE, with RETURNING; the short statements (BEGIN, END, ABORT, two-phase commit, SET, SHOW, RESET, EXPLAIN, CALL, DO, PREPARE, EXECUTE, DEALLOCATE, the cursors, LISTEN, NOTIFY, LOCK, DISCARD, VACUUM, ANALYZE, COPY, CHECKPOINT); and of the schema statements CREATE TABLE in all its forms (partitions and their bounds, typed tables, INHERITS, LIKE, EXCLUDE, generated and identity columns, CREATE TABLE AS), SELECT INTO, DROP of every kind and COMMENT ON. ALTER, CREATE INDEX, views, routines, triggers and GRANT are refused for now. Entries: ParseExpression, ParseStatement and ParseSql, with their Try forms, from a position and in a window of the input. PostgreSqlParser.Located is the same entries with every node's Span set; it is a second compilation of the grammar, and reads PostgreSqlParser.Limits. Held to libpg_query 18.6's verdicts over 550 texts, both ways, and to PostgreSQL's regression suite: 40,633 of its statements read, written back and read again as the same tree.\n- PostgreSqlWriter.Write, in DotGram.Sql.Ast, prints a tree back in PostgreSQL's text, and refuses (ArgumentException) what only another dialect reads: T-SQL's bitwise operators and OUTPUT among them.\n- The tree's additions for PostgreSQL: Expression.OperatorCall, QuantifiedOperation (with QuantifiedOperator) and IsDocument; Query.DataChange; TableSource.RowsFrom; ConflictClause, ConflictTarget and ConflictResolution; ReturningClause.Returned; IndexElement, ExclusionElement, Constraint.Exclude and Constraint.Null; DataType.SetOf (SETOF t); PartitionParent, PartitionSpecification and PartitionBound; ObjectReference and ObjectKind, which Statement.DropObject and Statement.Comment name; the statements Explain, Do, PreparePlan, DeallocateAll, PrepareTransaction, CommitPrepared, RollbackPrepared, SetTransactionSnapshot, SetParameter, ShowParameter, ResetParameter, Listen, Unlisten, Notify, LockTable, Discard, MoveCursor, CloseAllCursors, Vacuum (with VacuumRelation), Analyze and Copy; init-only members and spelling flags on the standard's records where PostgreSQL writes a construct otherwise (Cast.Spelling, Select.DistinctOn, Insert.Conflicts, Delete.Using, Limit.LimitAll, CommonTableExpression.Materialized, ColumnGeneration.Name, ColumnOptionList.Collation and Generation, TableContents.AsQuery.BracketsOmitted and others); and enum values appended after the existing ones (BinaryOperator.Power, LikeKind.ILike, ParameterKind.Positional, StringLiteralKind.Escaped and Dollar, NumericTypeKind.Int2 to Float8, FetchOrientationKind.Forward and Backward, ParameterMode.Variadic, RoutineKind.Aggregate, TableScope.Temporary, TableCommitAction.Drop, fourteen LikeOption values and more), so no existing value is renumbered.\n- TransactSqlParser.Limits, SqlStandardParser.Limits, Sql92Parser.Limits and PostgreSqlParser.Limits set how many extra stacks a parse may take on deep nesting (ParserLimits.MaxExtraStacks; zero, the default, is no limit). TransactSqlParser.Located and PostgreSqlParser.Located read their parser's limits.\n\nCHANGED\n\n- SqlWriter.Write and TransactSqlWriter.Write refuse (ArgumentException) the nodes and spellings only PostgreSQL reads, rather than write a text another dialect would read as something else: x::t, $1, the escape and dollar strings, int4 and the other PostgreSQL type names, ILIKE, RETURNING, and a name of more than one part in FOR UPDATE OF.\n- CREATE TABLE … AS: brackets around the whole query are TableContents.AsQuery's own and Query is the query inside them, as the standard's reading has it; a query written without them says so in BracketsOmitted. TransactSqlParser now builds a bare AS SELECT with BracketsOmitted = true, and a hand-built T-SQL tree keeps printing the query bare only with it set.\n- The package is marked AOT-compatible on net10.0: an application that publishes with PublishAot or trims gets no warning from it.\n\nKNOWN ISSUES\n\n- Two trees that differ only in a default written or left out are different under both comparisons, equality and SqlComparer.Semantic (WITH CHECK OPTION and WITH CASCADED CHECK OPTION, WITH WRAPPER and WITH UNCONDITIONAL WRAPPER, no uniqueness clause and WITHOUT UNIQUE KEYS), and so are two that differ only in how an identifier is quoted. 0.5.0 is planned to compare them as one.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#repository",
+    "commit": "f8dc29eb9cbd9b41782023fbe9617333f73a71e2",
+    "type": "git",
+    "url": "https://github.com/dotgram/dotgram"
+  },
+  "verbatimVersion": "0.4.0",
+  "version": "0.4.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net10.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#dependencygroup/.netstandard2.0/system.memory",
+          "@type": "PackageDependency",
+          "id": "System.Memory",
+          "range": "[4.6.3, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#DotGram.Sql.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 4472,
+      "fullName": "DotGram.Sql.nuspec",
+      "length": 9415,
+      "name": "DotGram.Sql.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 5214,
+      "fullName": "README.md",
+      "length": 12834,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#SKILL.md",
+      "@type": "PackageEntry",
+      "compressedLength": 5729,
+      "fullName": "SKILL.md",
+      "length": 13848,
+      "name": "SKILL.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#icon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 176155,
+      "fullName": "icon.png",
+      "length": 176122,
+      "name": "icon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#lib/net10.0/DotGram.Sql.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 5075074,
+      "fullName": "lib/net10.0/DotGram.Sql.dll",
+      "length": 14285312,
+      "name": "DotGram.Sql.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#lib/net10.0/DotGram.Sql.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 281509,
+      "fullName": "lib/net10.0/DotGram.Sql.xml",
+      "length": 1958807,
+      "name": "DotGram.Sql.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#lib/netstandard2.0/DotGram.Sql.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 5101489,
+      "fullName": "lib/netstandard2.0/DotGram.Sql.dll",
+      "length": 14301696,
+      "name": "DotGram.Sql.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#lib/netstandard2.0/DotGram.Sql.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 288083,
+      "fullName": "lib/netstandard2.0/DotGram.Sql.xml",
+      "length": 2008962,
+      "name": "DotGram.Sql.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.17.18.31.15/dotgram.sql.0.4.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12986,
+      "fullName": ".signature.p7s",
+      "length": 12986,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "parser",
+    "sql",
+    "iso-sql",
+    "sql-2023",
+    "sql-92",
+    "tsql",
+    "t-sql",
+    "sql-server",
+    "postgresql",
+    "postgres",
+    "dotgram"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

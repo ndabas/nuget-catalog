@@ -1,0 +1,213 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Zyntal.com",
+  "catalog:commitId": "c24a60e1-4871-4e79-994f-ac655b01985b",
+  "catalog:commitTimeStamp": "2026-12-19T12:38:39.0774805Z",
+  "copyright": "Copyright © 2026 Zyntal.com",
+  "created": "2026-12-19T12:32:31.943Z",
+  "description": "Provider-neutral database framework (ORM) for CodeLogic 5 applications: typed LINQ queries, repositories, schema sync, migrations, caching, replicas and telemetry. Install a provider package (CodeLogic.Data.MySql, .PostgreSql, .SqlServer or .Sqlite) next to it.",
+  "id": "CodeLogic.Data",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-19T12:38:00.083Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "y3/5tIA37VgrEGAK3NcTr6VbV6YlHwwbqd7XbOS3LUIlg2g28Jck4jMy+sESQ6LHO361bXZPNBSiL4Icn3L/YA==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 725709,
+  "projectUrl": "https://github.com/zyntal-com/CodeLogic.Libs",
+  "published": "2026-12-19T12:32:31.943Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "# Changelog\n\n## 5.0 upsert deadlocks\n\n### Fixed\n\n- **`InsertIgnoreAsync` and `UpsertAsync` no longer fail with `data.deadlock` under concurrency on MySQL.** Since audit\n  round 5 writes are not repeated, and MySQL locks the gap a new key falls into, so concurrent new rows (even with\n  different keys) could deadlock. An upsert runs again after a deadlock when that cannot apply anything twice: it is\n  atomic, or it writes one row and only sets values. Increments, concurrency tokens and multi-row batches that are not\n  atomic still return `data.deadlock`.\n\n## 5.0 audit round 6\n\n### Behaviour changes\n\n- **`InTransactionAsync` also runs the block again when the commit is refused** with a deadlock, serialization failure or lock timeout (PostgreSQL reports serializable conflicts there). An unconfirmed commit is never retried. `RollbackAsync` after a refused commit succeeds instead of reporting an error.\n- **A replica whose replication has stopped is never used,** also with `maxReplicaLagMs: 0`, which turned that check off along with the lag limit.\n- **Schema sync on a database server needs `MaxPoolSize` 2 or more and says so.** With a pool of one it waited for its own connection until the timeout.\n- **A cancelled bulk insert returns `data.cancelled`** instead of `data.bulk_failed`.\n\n### Fixed\n\n- **`DecrementAsync` works on unsigned columns.** It added the negated value, which wraps for `uint` and the like.\n- **`DateTime` values are always UTC when read.** Drivers that return no kind (SQL Server) gave `Unspecified` for a plain `DateTime` property or projection, but `Utc` for `DateTime?`.\n- **Tables that reference each other can be created.** Schema sync and the schema script create the tables first and add the foreign key that closes the cycle afterwards.\n- **A nullable number can become a required text.** The replacement for NULL was written before the column had its new type. New required JSON columns get `{}` for existing rows.\n- **Several processes can start on an empty database at once.** The loser of the race to create a system table reported an error.\n- **`UpsertManyAsync` accepts the same key more than once** on PostgreSQL and SQL Server: the later row wins, as on the other databases. Upserts also work in a table named `excluded`.\n- **`ForUpdate()` with a join and `CountAsync`** works on PostgreSQL.\n- **A batch statement may end in a line comment.** It hid the separator and the next statement with it.\n- **`double.PositiveInfinity` and `NaN` in a filter** are sent as parameters instead of as a word in the SQL.\n- **Database cache bus:** a damaged row no longer blocks every later invalidation, and an invalidation with more tags than fit in a row reaches every connection and keeps the application's own tags. It kept only the first tag's connection.\n- **A lock timeout of `TimeSpan.MaxValue` waits** instead of giving up at once.\n- **A migration that throws an `OperationCanceledException` of its own** (an HTTP timeout) returns `data.migration_failed` instead of throwing.\n- **Missing configuration values are reported by validation** (`provider`, `defaultConnection`, a replica or connection that is null, a negative `connectionLifetimeSeconds`) instead of failing with an exception.\n- **A converted type passed as `object` to interpolated SQL** uses its converter.\n\n### Performance\n\n- The N+1 detector no longer takes every lock of its dictionary for each command.\n\n## 5.0 audit round 5\n\n### Behaviour changes\n\n- **Deleting a row whose nullable concurrency token is null checks the token.** `DeleteAsync` left it out of the `WHERE`, so it deleted any version. It now requires the stored token to be NULL as well, like an update does, and returns `data.concurrency` otherwise. To delete without a check use `DeleteByIdAsync`.\n- **Raw SQL containing an executable comment (`/*! ... */`) is not treated as a plain read.** It runs as a write on the primary and is not cached or retried; `SqlIntent.Read` still overrides this.\n- **Cached result readers throw `InvalidCastException` for NULL** in `GetInt32`, `GetString`, `GetFieldValue<int>` and the other typed getters, as a driver's reader does. They returned 0, false or an empty text.\n- **A failed seed keeps the error code of what went wrong** (`data.duplicate_key`, `data.commit_unconfirmed`, ...) instead of always `data.validation`. A seed that throws is still `data.validation`.\n\n### Fixed\n\n- **`Contains` on something that is not a collection is refused** with `data.translation_failed`. A `range.Contains(x.Value)` of a type of your own was translated as an empty list, so `Where` matched nothing and `!Contains` in a delete matched every row.\n- **A unit of work links an existing child to a new parent** whose key the database generates. The link was dropped without an error and the child kept its old foreign key. The key of an added entity can also be changed until it is saved.\n- **A unit of work can save again after a commit the database refused** (a deferred constraint) or that was cancelled before it was sent. Only `data.commit_unconfirmed` still needs a new scope.\n- **`[DataRow]` structs with settable properties are filled.** The reflection path set the values on a copy, so every row came back as `default`.\n- **Partial updates and upserts with `UpdateProperties` keep `[UpdatedBy]` when there is no current user.** They overwrote it with the value of the entity passed in, often null. Setting `[UpdatedBy]` in `UpdateAsync(x => new T { ... })` no longer writes the column twice, which PostgreSQL and SQL Server refuse.\n- **Bulk inserts report `data.commit_unconfirmed`** instead of hiding it in a `data.bulk_failed`, so a caller does not insert the rows twice.\n- **Session state changes hidden from the raw SQL check are found:** after a line comment ended by a bare carriage return, in PostgreSQL tags such as `$_$`, in `\"pg_temp\"` with quotes, and in assignments to `@p0`.\n- **`ForUpdate()` with `CountAsync`, an aggregate or `Distinct`** works on PostgreSQL, and `Skip(...).Select(...).Distinct()` without an order works on PostgreSQL and SQL Server.\n- **Enums in interpolated SQL** are sent as their number. PostgreSQL refused them.\n- **An exception during the trial call of a half-open circuit breaker** no longer leaves the breaker rejecting every later command. A stream that fails while opening always returns its connection.\n- **Logical backups read all tables from one snapshot,** so rows committed while the backup runs cannot be in one table and missing in another. Writers are not blocked. SQL Server needs `ALLOW_SNAPSHOT_ISOLATION ON` for this; without it tables are read one after the other, as before.\n- **A seed that throws `OperationCanceledException`** returns an error instead of throwing: `data.cancelled` when the caller cancelled.\n- **A changed `Collation` without a character set is a schema difference** (Full level) where the catalog's collation is read: MySQL and SQL Server. The schema fingerprint of tables that declare one changes, so they are compared once more at the next sync.\n- **Column defaults in a backup manifest are checked more strictly.** Calls of bracketed names (`[dbo].[f]()`), qualified names and a comma outside parentheses are refused.\n- **Source generator:** properties and parameters named with a keyword (`@class`) compile, and types whose generated file names were the same (`A.K_B` and the nested `A.K.B`, or names that differ only by case) no longer stop the generator.\n\n### Performance\n\n- Bulk inserts allocate 57% less on SQL Server (3,000 to 1,280 bytes per row of 10 columns) and 74% less on PostgreSQL (2,740 to 710). The time is unchanged.\n- One statement plan serves every tenant, unless a registered filter applies to the entity. With more than 8 active tenants no plan was reused; a query now allocates 4.5 KB instead of 6.2 KB there.\n- Replicas are probed at the same time, so one that does not answer does not delay the others.\n- The source generator does not write its files again after an edit that changes no entity.\n\n### Added\n\n- For provider authors: `DataProvider.BeginSnapshotAsync`, `ITypeMapper.GetStoreValue`, `IErrorClassifier.IsCancellation`, `SqlDialect.LocksComputedRows` and `SqlDialect.CanReadBack`, all with defaults. `data.returning_refused` is the error for raw SQL that uses `OUTPUT` on a SQL Server table with triggers.\n\n## 5.0 result caching and data integrity\n\n- Writes retry only connection opens. Transaction callbacks retry contention failures only after successful rollback. Commit attempts are never replayed. An uncertain commit returns `data.commit_unconfirmed` with the underlying error when available.\n- Failed savepoint recovery blocks further work and commit. Tracked saves report `data.rollback_failed` with both causes. Joined tracking scopes reject use after the transaction ends.\n- SQLite rechecks migration history under the writer lock. Cancelled migration delegates return `data.cancelled`. Failed nontransactional migrations invalidate potentially stale cached results.\n- Cache delivery and cleanup failures have a diagnostic counter. The database cache bus retries failed deliveries on the next poll.\n\n- Compiled queries can opt into scalar argument keys to defer SQL parameter binding until a miss.\n- Query cache policies can select XXH128, verified XXH3-64, SHA-256 or experimental MeowHash128.\n- Soft deletes advance numeric concurrency tokens. Set-based setters apply the target column converter to captured and literal values. Joined hierarchy writes roll back both rows on failure inside a caller-owned transaction.\n- Repository paging validates the maximum page size. Grouped and joined queries reject negative offsets and limits.\n- Schema sync reports ordered primary-key changes as pending and compares the target schema of each foreign key. Type widening requires compatible modifiers.\n- Database cache invalidations preserve multiline tags.\n\n## 5.0 backup and query fixes\n\n- Logical backups read through the caller's transaction. Server providers reject cyclic foreign-key graphs before logical export or target replacement.\n- First-row terminals respect `Take(0)`, including compiled and projected queries. `UpdateAndGetAsync` batches locked keys within driver limits and rolls back a failed batch sequence.\n- Each compiled query retains up to 256 combinations of terminal, tenant, filters, read preference and transaction state per root database. Evicted combinations are planned again on demand.\n- Added `SqlTextTemplate` for repeated raw commands with fresh scalar parameters, including batch parameter renumbering.\n\n## 5.0 cache and read-path performance\n\n### Changed\n\n- **Cache hits take no lock and scale across threads.** The result cache runs on CL.Common's new cache engine: a hit no longer takes the cache's lock or updates shared counters. Compiled-query hits on 16 threads: 16 million per second (4 million before). No public API changed. What can be noticed:\n  - **A write only keeps out the results it affects.** A result that was being read while a write committed is not stored, so it can never be served after that write. This used to apply to every result being read at that moment, whatever its tables; now only to results that read a table (or carry a tag) the write touched. Under steady writes to other tables, results are cached at the first read instead of after several.\n  - **Warm and shielded results are served like ordinary ones** once they are tracked (`Refresh`, `InvalidateOnWrite = false`): a hit builds no loader. The time of the last use that `IdleRefreshes` counts from is kept in steps of 1/16 of the refresh period.\n  - **`cl.data.cache.hits` and `cl.data.cache.misses` are observable counters** (same names, units and meaning). They are read from the caches when a listener collects, instead of being incremented on every hit.\n  - Eviction order, sliding expiration steps and the clock follow CL.Common's cache (see its changelog): a full cache drops results that were not read recently, not exactly the least recently used one.\n  - `DataCache.Statistics` counts cache lookups only; the refresh loop's own look at an entry is no longer counted as a hit there.\n- **An entity-cache hit no longer builds the row's tag.** `GetByIdAsync`/`GetByKeyAsync` return a cached row before the `entity:{table}:{key}` tag string is made (only a read from the database needs it): 320 B per hit, 448 B before.\n- **New, opt-in: `CachePolicy.ShareInstances` and `DataCacheConfig.EntityCacheShareInstances`.** Hits return the same entity instances to every caller instead of fresh copies: about 0.2 µs and 280 B for a compiled query by key (0.5 µs and 408 B with fresh copies). Off by default, and for read-only data only: a shared entity that one caller changes is changed for all. A list result is a new list with shared elements. Shared and fresh results are separate cache entries.\n- **Rows are read with fewer calls into the driver and without boxing.** Text and byte columns take one driver call per value (three before: null check, type check, read); on SQLite each of those is a call into the native library, and a 100-row entity list went from 109 µs to 91 µs (Dapper: 81 µs). Integer columns read into a smaller integer or a boolean (every `int`, `short`, `byte` and `bool` property on SQLite) and nullable properties (`int?`, `decimal?`, `Guid?`, ...) are no longer boxed: a 100-row list of an entity with two `int` properties allocates 18.3 KB (27.9 KB before; Dapper 21.1 KB). A column's registered converter is looked up once per registration change, not once per value.\n- **Projections build rows with compiled code.** `Select(x => new Dto { ... })`, constructors, records and anonymous types read each value with its own type and call the constructor and setters directly, compiled once per result shape. Before, every row went through an argument array, boxed values and reflection. A 100-row projection: 19.0 KB and 74 µs (26.0 KB and 89 µs before; Dapper 17.1 KB and 61-67 µs). Under Native AOT, where code cannot be generated at run time, rows are built by reflection as before.\n- **Ordinary queries reuse their SQL (statement plans).** `db.Query<T>()...ToListAsync()` and `FirstOrDefaultAsync()` keep the SQL they rendered, per database and query shape; the next query of the same shape only reads its captured values and binds them, as a compiled query does. Before, only the translation of each lambda was reused and the statement was assembled and rendered on every call. A cached hit of `Query().Where(...).WithCache().FirstOrDefaultAsync()`: 1.6 KB and about 1.3 µs (2.9 KB and 2.4 µs before); an uncached lookup by key allocates 1 KB less. The SQL and parameters sent are the same as before (checked by a conformance suite on every provider). Queries with subqueries, locking reads and shapes that depend on their values in ways a plan cannot describe are built as before, and `QueryPlanCache.Enabled = false` turns statement plans off too.\n- **A cache hit returns before a command is built.** First-row, list and scalar reads look in the cache with the key alone; a hit no longer creates the command context, goes through the asynchronous read path or allocates a reader. Column positions of a cached result are matched by name once per result instead of on every hit. A compiled-query hit: 432 B and about 0.5 µs (680 B and 0.8 µs before).\n- **Cache keys are built without text.** The key of a cached read was a string of the SQL and every parameter, built and hashed on each call. It is now written as bytes on the stack, and compiled queries and key lookups carry the hash of their SQL. Keys tell apart everything they did before (value types, array elements, policies, databases).\n\n### Fixed\n\n- **`DataCacheConfig.MaxEntries = 0` and `MaxMemoryMb = 0` mean \"no limit\", as documented.** Creating a `DataCache` with either set to 0 threw `ArgumentOutOfRangeException`.\n- **`IgnoreFilters` also skips translating the ignored filters.** A query translated every standing filter before dropping the ignored ones, so a filter that cannot be translated for an entity failed queries that had excluded it. Queries without `IgnoreFilters` no longer translate their filters twice.\n\n## 5.0 audit fixes\n\n- Cached reads honor command policies. Slow-query diagnostics hide SQL and plans by default and limit background captures to one per node. Logical backups validate definitions before export. Quoted case-sensitive column names and unsigned enum cursor keys round-trip.\n\n## 5.0 cache key and cursor fixes\n\n### Fixed\n\n- **Queries that differ only in cache policy no longer share a cached result.** The key covered the SQL and parameters but not the policy, so a result stored by a dashboard with `InvalidateOnWrite = false` (or a refresh period, a longer TTL or other tags) could be served to a default-policy caller after a write that should have dropped it. The policy's freshness settings are now part of the key; the default policy adds nothing, so its lookups cost the same.\n- **Cursor paging works on `byte[]` and `char` sort keys.** A binary key (for example a `rowversion`) was written into the cursor as the text `System.Byte[]`, so the next page compared the column with that string. Binary keys now travel as base64. A cursor produced by an earlier version for such a key returns `data.invalid_cursor` instead of being used as a string.\n\n## 5.0 ORM and cluster recovery\n\n- Added a dedicated CodeLogic Data documentation section with a runnable SQLite order example, ORM and migration guides, and a native cluster recovery walkthrough.\n- Added opt-in fluent mappings, hierarchy reads, batched graph loading, unit-of-work saves and LINQ queries.\n- Added table-level mappings for ordered composite and cross-schema foreign keys.\n- Added provider-specific model snapshots for offline migration scripts.\n- Added opt-in native writer verification and checkpoint-gated replica routing.\n- Rewrote the CL.Data docs as a learning path (basics to operations) with runnable samples, and added a features page with an EF Core / Dapper comparison and limitations.\n\n### Fixed\n\n- **A commit the server could not confirm has its own code, `data.commit_unconfirmed` (kind Conflict).** It was `data.unavailable`, the code for \"server down, nothing ran\", so a caller retrying unavailable errors could apply the write twice, and the failure counted toward the primary's circuit breaker. It is neither retried nor counted now. Reconcile the outcome before retrying.\n- **A unit of work created on a transaction view can save.** `SaveChangesAsync` always began its own transaction, which failed inside an existing one. It now joins the caller's transaction under a savepoint: a failed save rolls back to the savepoint only, and the caller still commits.\n- **A LINQ `Join` keeps the order of its sources.** `AsQueryable` dropped the left side's `OrderBy` when joining. Rows now come in the outer sequence's order, then the inner one's, as in LINQ to Objects.\n- **A left-joined row can be compared with `null`.** `Where((c, o) => o == null)` failed with `data.translation_failed`; it now tests the joined table's first key column, so `o == null` keeps the rows without a match and `o != null` those with one.\n- A captured `Func` used as a navigation `Any` predicate returns `data.translation_failed` instead of throwing `InvalidCastException`.\n- **A verified writer that cannot be opened reports why.** Every candidate's failure was discarded behind a generic \"could not establish writer authority\". When no candidate connected, the driver's own error is returned now (for example `data.access_denied`), otherwise `data.unavailable` lists each candidate's outcome in `Details`.\n- An open that fails with `data.access_denied` is no longer retried and no longer counts toward the circuit breaker.\n\n## 5.0 restore, transaction and paging fixes\n\n### Fixed\n\n- **`DataCache.RefreshAsync` no longer hides a write that finishes while it reloads.** It read the warm results first and stored them afterwards, so a write that committed in between was followed by the rows from before it, and a result with `InvalidateOnWrite = false` lost its \"reload at the next tick\" mark as well. A result whose tables were written during the reload is now left dropped (the next read loads it), or, with `InvalidateOnWrite = false`, kept due for the next refresh tick. `RefreshAsync` counts only the results it stored as fresh. Writes to other tables do not affect the refresh.\n- **Restore refuses an incomplete backup.** A rows file that ended early restored \"successfully\" with rows missing, a short row was filled with NULLs and a long one was cut. Every row must now have exactly one value per column and every file exactly the number of rows the manifest lists; otherwise the restore returns `data.validation` and the tables stay as they were (on MySQL this is checked before anything is dropped).\n- A `manifest.json` that is not valid JSON (cut short, edited by hand) returns `data.validation` instead of throwing.\n- **A completed transaction no longer hands out its connection.** After `CommitAsync` or `RollbackAsync`, a native bulk copy, `WithConnectionAsync` or a streamed query on the transaction's database view ran on the connection outside any transaction. They now return `data.validation` (a stream throws `DataQueryException`), as other commands already did.\n- **Cursor paging returns `data.validation` when a sort column is excluded** with `Exclude(...)`. The next cursor was built from the property's default value, so pages repeated or skipped rows.\n- Cursor paging works when a text sort value contains the U+001F control character (the next cursor was rejected as invalid). Cursors issued before stay valid.\n- **A failed `DataBatch` shows no results.** Results became readable one by one while the batch was read, so after a late failure, or a failed rerun of a batch that had succeeded, `BatchResult.Value` returned a partial or old result instead of throwing.\n- A query built with `ReadFrom(ReadPreference.Primary)` keeps its batch on the primary.\n- **Restore refuses a rows file whose header does not list every column of the table.** A header with no columns restored \"successfully\" with zero rows, and one that left a column out lost that column's values. A column listed twice is refused too.\n- **Migration history, schema-sync state, seed history and the cache bus table are read and written in the schema they are created in.** They were created in the configured default schema but used by unqualified name, so with a schema outside the session's search path (PostgreSQL) or a login with another default schema (SQL Server) the table was not found, or a table of the same name in another schema was used instead.\n- A backup with two tables whose names differ only by case (PostgreSQL `\"Users\"` and `users`) threw `ArgumentException`.\n- A restore refuses an integer outside its column type's range (`data.validation`) instead of wrapping it into another number.\n- A manifest whose entry names another table than its definition, lists a table twice, or gives two tables the same rows file is refused before anything is dropped.\n- `ToPagedListAsync` returns `data.validation` for a page that cannot be skipped to (the offset overflowed and a wrong page was read) and for `pageSize` of `int.MaxValue` (it threw).\n- **String concatenation in a query treats NULL as an empty string, as .NET does**: `x.Description + \"x\" == \"x\"` now matches rows where the description is NULL (`COALESCE(…, '')` around each operand).\n- `string.IsNullOrWhiteSpace` in a query also counts tabs, line feeds, carriage returns, vertical tabs and form feeds as blank (spaces only before). Other Unicode white space still counts as text.\n- A typed batch item built with `ReadFrom(ReadPreference.ReplicaOnly)` keeps that requirement; together with a primary-only item the batch returns `data.validation`.\n- Migrations, schema sync and seeding return `data.validation` at once on a pooled connection with `MaxPoolSize` 1 where the provider has advisory locks (they waited for a second connection until the pool timed out). They need at least 2.\n\n- **A cached row hands out its own copy of a `byte[]` (or other array) value.** Every cached read returned the same array, so changing the bytes of one returned entity changed what the next cached read returned.\n- **Cached queries with `TimeOnly` parameters that differ in seconds or fractions no longer share a cache entry** (the key held hours and minutes only), and neither do entity-cache keys of a `TimeOnly` key column.\n\n### Added\n\n- `Sql.Table(name, schema)` for a schema-qualified table name in interpolated SQL.\n\n### Changed\n\n- **`DataBatch.Add` and `Count` refuse a query of another database or another transaction** (`data.validation` from `ExecuteAsync`). The batch runs every query on its own connection, so such a query silently ran against the wrong database, or outside the transaction it was built in. Views of the same database (`ForTenant`, `ReadFrom`) are accepted.\n- Rows files of a backup must be plain files directly in the backup directory: a manifest entry with a directory in its name, or a rows file that is a link, is refused.\n- `ServerDatabaseAdmin.DropAsync` calls the new `ReleasePools(serverConnectionString, database)` hook before dropping.\n\n## 5.0 follow-up fixes\n\n### Fixed\n\n- **`AnyAsync` counts the rows left after `Skip`,** as in .NET: `Skip(5).AnyAsync()` asks whether there is a sixth row (in the query's order, or key order). It ignored `Skip` and answered for the whole query. `Take(0).AnyAsync()` is false without a query.\n- The mapping analyzer checks a `[CompositeIndex]` inherited from a base class (unknown property names were only found at run time).\n- MySQL `ON UPDATE CURRENT_TIMESTAMP` and the SQLite default of an added Guid column: see CodeLogic.Data.MySql and CodeLogic.Data.Sqlite.\n\n### Added\n\n- `ColumnSchema.OnUpdateSql` (MySQL, read from the catalog, optional in backup manifests) and `ColumnSchema.IsGuid` (model schemas). Neither is compared by the schema diff.\n\n## 5.0 correctness update\n\n### Fixed\n\n- **A committed transaction is never reported as failed.** `CommitAsync` ran the cache invalidation inside the same `try` as the database commit, so an exception from a `DataCache.Invalidated` subscriber came back as a failed commit, and a caller that retried applied the work twice. Subscribers now run isolated from the write and from each other. When the outcome of a commit is unknown (the connection dropped), the written tables' cached results are dropped as well.\n- **A cached read can no longer bring back data from before a write.** A load that raced a write could store its result after the invalidation had finished, and a read that started after a write could join a load that had started before it. Results are now published under the same lock as invalidation, and loads are shared only within one invalidation generation.\n- **`Contains`, `StartsWith` and `EndsWith` with another column as the search text match it literally**, as in .NET: `Name.Contains(row.SearchText)` no longer treats a stored `%` or `_` (or `[` on SQL Server) as a wildcard. The column is escaped in SQL with nested `REPLACE` calls (`SqlDialect.EscapeLike(SqlExpr)`).\n- `DataCache.RefreshAsync` also drops the key lookups of the refreshed tables, as `Invalidate` does.\n\n#### Queries compute what .NET computes\n\n- **Division keeps its .NET meaning.** `x.Stock / 2.0` and `(double)x.Done / x.Total` were written as integer division on PostgreSQL, SQL Server and SQLite (7 / 2.0 gave 3); a double or float literal now keeps its fraction (`2.0`) and an integer operand of a fractional division is cast. Integer division on MySQL uses `DIV` (`/` gave 3.5 there, so `x.Stock / 2 == 3` missed the row).\n- **`(int)x.Price` and `(long)x.Price` discard the fraction** on every database; before, the cast was dropped from the SQL.\n- **`Math.Round` rounds midpoints to even, as in .NET** (`Math.Round(2.5m)` is 2). `MidpointRounding.AwayFromZero` gives plain SQL `ROUND`; other modes are a translation error. Rounding a double works on PostgreSQL (there is no `round(double precision, integer)`) and no longer follows the platform's float rounding on MySQL. `SqlFn.Round` keeps SQL rounding (away from zero).\n- `QueryBuilder.AverageAsync` over an integer column no longer truncates on SQL Server.\n- **Cursor paging works with typed-id keys and with `DateOnly`, `TimeOnly` and `TimeSpan` sort columns** (page two returned `data.invalid_cursor` or bound the wrong value). `UpdateAndGetAsync` works for entities with a typed-id key.\n- `-(-x.A)` is written `-(-\"A\")`; `--\"A\"` started a SQL comment.\n- `SqlFn.BucketUtc(x.At, x.Minutes * 60)` parenthesizes a computed bucket size.\n\n#### Read-your-writes, caching and background jobs\n\n- **Reads stay on the primary after a transaction commits.** The `StickyAfterWriteMs` window started when each statement ran, not at the commit, so a read right after a long transaction could go to a replica that did not have the rows yet. The window now starts at the commit (also when its outcome is unknown), after a native bulk copy and after `WithConnectionAsync` used a primary connection.\n- **A cancelled request no longer fails the other requests waiting for the same cached query.** Each caller observes only its own cancellation; a waiter whose shared load was cancelled by another caller loads again.\n- `InTransactionAsync` returns `data.cancelled` when it is cancelled while waiting to retry; it threw `OperationCanceledException`.\n- **The database invalidation bus no longer skips messages that commit out of order.** Ids are assigned at insert time, so a row could become visible after a higher id had been read. Polls now read a 10-second overlap again and skip what they have applied. A message that commits later than that is still missed; its entries live until their TTL.\n\n---\n\nRelease notes truncated to fit NuGet's 35 000 character limit. The complete changelog ships inside this package as CHANGELOG.md.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#repository",
+    "commit": "dc8e31ed83f2c5f7cf99559e2adbc75c746faf57",
+    "type": "git",
+    "url": "https://github.com/zyntal-com/CodeLogic.Libs"
+  },
+  "verbatimVersion": "5.0.142+dc8e31e",
+  "version": "5.0.142+dc8e31e",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#dependencygroup/net11.0/codelogic.common",
+          "@type": "PackageDependency",
+          "id": "CodeLogic.Common",
+          "range": "[5.0.142, 6.0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#dependencygroup/net11.0/codelogic",
+          "@type": "PackageDependency",
+          "id": "CodeLogic",
+          "range": "[5.0.37, 6.0.0)"
+        }
+      ],
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#analyzers/dotnet/",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "analyzers/dotnet/",
+      "length": 0,
+      "name": ""
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#analyzers/dotnet/cs/CL.Data.Generator.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 29012,
+      "fullName": "analyzers/dotnet/cs/CL.Data.Generator.dll",
+      "length": 70144,
+      "name": "CL.Data.Generator.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#buildTransitive/CodeLogic.Data.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 401,
+      "fullName": "buildTransitive/CodeLogic.Data.targets",
+      "length": 794,
+      "name": "CodeLogic.Data.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#lib/net11.0/CL.Data.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 513307,
+      "fullName": "lib/net11.0/CL.Data.dll",
+      "length": 1368576,
+      "name": "CL.Data.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#lib/net11.0/CL.Data.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 115484,
+      "fullName": "lib/net11.0/CL.Data.xml",
+      "length": 721244,
+      "name": "CL.Data.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#package/services/",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "package/services/",
+      "length": 0,
+      "name": ""
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#package/services/metadata/",
+      "@type": "PackageEntry",
+      "compressedLength": 0,
+      "fullName": "package/services/metadata/",
+      "length": 0,
+      "name": ""
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#CHANGELOG.md",
+      "@type": "PackageEntry",
+      "compressedLength": 35257,
+      "fullName": "CHANGELOG.md",
+      "length": 94898,
+      "name": "CHANGELOG.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#CodeLogic.Data.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 12543,
+      "fullName": "CodeLogic.Data.nuspec",
+      "length": 31364,
+      "name": "CodeLogic.Data.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#LICENSE",
+      "@type": "PackageEntry",
+      "compressedLength": 639,
+      "fullName": "LICENSE",
+      "length": 1067,
+      "name": "LICENSE"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 3568,
+      "fullName": "README.md",
+      "length": 7552,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.19.12.38.39/codelogic.data.5.0.142.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12985,
+      "fullName": ".signature.p7s",
+      "length": 12985,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "database",
+    "orm",
+    "sql",
+    "mysql",
+    "postgresql",
+    "sqlserver",
+    "sqlite",
+    "linq",
+    "repository",
+    "codelogic"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

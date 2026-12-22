@@ -1,0 +1,144 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "AlienDomain",
+  "catalog:commitId": "da14f20b-a7f3-4a3a-afd3-35ecdae003a4",
+  "catalog:commitTimeStamp": "2026-12-21T19:37:35.2264887Z",
+  "created": "2026-12-21T19:29:27.193Z",
+  "description": "Shared Workable component-view contracts and query view composition used by HTTP API and SignalR adapters to project catalogs, workers, iterations, diagnostics, and overview data.",
+  "iconFile": "workable-favicon.png",
+  "id": "Workable.Views",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-21T19:37:08.14Z",
+  "listed": true,
+  "packageHash": "+ogFl9IKlBrugBzmZiIGB1ak42kQ21kOl1E2Rha3vnx8BHShF5Zj/n9SfMV1bgCisGQa/KKmm8jFwEtsdUK2Pg==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 1037223,
+  "published": "2026-12-21T19:29:27.193Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "# 2.0.0\n\nDate: 2026-12-20\n\nChanges since [1.1.091326.1](1.1.091326.1.md).\n\nWorkable now uses [Semantic Versioning](../CHANGELOG.md#package-versioning) across all NuGet packages. This is a major release because custom implementations of `IWorkConfigurationBuilder` must implement four new methods. Review [upgrade and compatibility](#upgrade-and-compatibility) before updating.\n\n## SQL persistence and queue performance\n\n- Scheduling schema version 3 rebuilds the retained-creator index to cover one scoped quota query. Allow space and a maintenance window for existing databases. Apply the schema before deploying the provider if automatic deployment is disabled.\n- Read one extra candidate for unrestricted queue claims to skip a second ready-index search when more work is visible. Preserve lease limits and the final exhaustion check.\n- Compare [clean and churn workloads](../apps/tools/Workable.PerformanceHarness/README.md#clean-and-churn-workloads) with optional SQL Server index diagnostics.\n- Apply required SQL settings before compiling persistence commands and benchmark prefill. Workflow persistence, transactional enqueue and idempotency reservations avoid separate settings round trips. Caller-owned SQL sessions retain their existing settings.\n- Inspect [SQL statement recompiles](../apps/tools/Workable.PerformanceHarness/README.md#sql-compilation-diagnostics) by cause across durable scenarios and measure warmed worker, workflow and schedule operations separately.\n- Coalesce reader notifications for accepted workers and avoid an empty claim when SQL Server confirms the ready queue is drained. Explicit notifications and fallback polling remain available. Custom stores can opt in with `WorkQueueDurabilityEntry.ReadyQueueDrained`.\n- Compare claim and cleanup costs using [fixed batches and optional SQL diagnostics](../apps/tools/Workable.PerformanceHarness/README.md#measuring-durable-sql-batches-and-queue-traffic).\n\n## Durable worker recovery\n\n- SQL Server restores paused and suspended workers in their saved states. Waiting and retrying workers keep their deadlines, retry budgets and recurring iteration progress. Interrupted execution re-enters the queue, including work that an operator previously started manually.\n- A pause keeps its execution slot through executor cleanup. A new SQL owner can recover held workers and process approval expiry at full capacity. Recovered cancellations release admission capacity and follow final-worker retention.\n- Manually started retries continue after recovery. Disabling recurrence during a restored wait prevents another iteration. A suspended workflow child blocks the parent until the original child finishes successfully.\n- Workable verifies lifecycle writes after a storage failure, including checkpoints, suspensions and review decisions. Lost acknowledgments can be reconciled without repeating an execution or decision. Resubmit an explicit decision only after refreshing the worker if the write failed. Custom lifecycle stores must preserve `WorkRecovery.WriteId` and validate leases on reads. SQL Server uses the existing recovery JSON.\n- Enable typed checkpoints with `EnableCheckpoints()`. A worker can load, replace or clear its latest progress. Worker recurrence and explicit checkpoints are mutually exclusive. A recurring schedule can still create independent checkpoint-enabled workers.\n- Use `EnableSuspensions()` and `context.Suspend(...)` to request a response and optionally save a checkpoint in the same transaction. A resumed executor starts at its entry point and can inspect `context.Resolution`. Use `LifecycleVersion(...)` to reject incompatible saved state.\n- Late child receipts preserve a durable workflow's recovery state during host shutdown. Automatic retention defers child removal while this host still holds its queue lease so the last removal can also clean up the parent run.\n- Execution remains **at least once**. A crash after a downstream write and before a checkpoint can repeat the write. Use a stable operation key at the destination or a supported shared transaction for durable completion.\n- Paused and suspended workers release execution capacity. The host keeps them in memory and renews their leases. Deadlines and physical history cleanup require a running host. Recovery after host loss waits for lease expiry.\n\n## Approvals and management\n\n- `RequireApproval()` gates initial execution. Workers can also request approval during execution. A review can expire or be withdrawn. The default policy requires a different authenticated reviewer. Approval and successful execution are separate outcomes.\n- The SDK, HTTP API, MCP and admin worker screen expose suspended requests, checkpoint timestamps, individual decisions and retained approval history. Submit the current revision and a reason or response. A generic start or push cannot release a pending request.\n- On authorization-enabled systems, grant `Approve`, `Reject` and `Resolve` explicitly on the relevant definitions. System-wide operators and work administrators also need these grants. Reading decision history requires diagnostics access and definition read access.\n- New approval decisions expire **24 hours after the decision** by default, independently of final-worker retention. Configure a positive duration or `WorkApprovalRetention.Forever`. A host projection can redact or omit the audit payload. If it throws a noncritical exception, Workable keeps the decision facts, omits the payload and sets `ProjectionFailed`. A critical runtime error in the projection leaves the request undecided. Without a projection, history can include sensitive submitted data. The policy does not redact live work, logs or backups.\n\n## Upgrade and compatibility\n\n- Upgrade the SQL Server queue schema to **version 6** before starting the updated runtime. The version 4 upgrade creates `WorkRecovery` and `WorkApprovalHistory`. The version 5 upgrade adds an indexed nullable `RetainUntil`. Existing decisions keep a null deadline and remain indefinitely. Policy changes apply to future decisions.\n- Custom `IWorkConfigurationBuilder` implementations must add `EnableCheckpoints`, `EnableSuspensions`, `RequireApproval` and `LifecycleVersion`. Custom providers need `IWorkLifecycleStore` for saved progress, decisions and scoped history cleanup. Queue-only providers retain legacy replay behavior.\n- Existing `WorkerActions` (62) and `Operate` (255) masks keep their ordinary permissions. The decision flags are 256, 512 and 1024 respectively for approval, rejection and resolution. Recompile clients built against interim lifecycle code and review stored numeric masks. Interim masks 1854 and 2047 include all three decision bits.\n- Review consumers that switch over worker state or completion status for `Suspended` and over actions for the three new decisions.\n\nSee the [worker lifecycle guide](../docs/guides/configuration/worker-lifecycle.md), [SQL Server upgrade guide](../packages/extensions/sqlserver/README.md), [authorization guide](../docs/concepts/authorization.md), [HTTP API](../docs/adapters/http-api.md) and [MCP tools](../docs/adapters/mcp.md).",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#repository",
+    "commit": "52f72411d9c0f0bf12f6c12b30a43f12d0fd0373",
+    "type": "git",
+    "url": "https://github.com/aliendomain/workable"
+  },
+  "verbatimVersion": "2.0.0",
+  "version": "2.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#dependencygroup/net10.0/workable.abstractions",
+          "@type": "PackageDependency",
+          "id": "Workable.Abstractions",
+          "range": "[2.0.0, )"
+        }
+      ],
+      "targetFramework": "net10.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#Workable.Views.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3604,
+      "fullName": "Workable.Views.nuspec",
+      "length": 8077,
+      "name": "Workable.Views.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 3138,
+      "fullName": "README.md",
+      "length": 8857,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#workable-favicon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 905938,
+      "fullName": "workable-favicon.png",
+      "length": 917510,
+      "name": "workable-favicon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#lib/net10.0/Workable.Views.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 109584,
+      "fullName": "lib/net10.0/Workable.Views.dll",
+      "length": 305664,
+      "name": "Workable.Views.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.21.19.37.35/workable.views.2.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12986,
+      "fullName": ".signature.p7s",
+      "length": 12986,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "work",
+    "workflow",
+    "background-jobs",
+    "recurrence",
+    "queueing",
+    "dotnet"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

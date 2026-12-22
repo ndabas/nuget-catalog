@@ -1,0 +1,282 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "f508f43c-a087-4a77-9d2b-a6909f05e849",
+  "catalog:commitTimeStamp": "2026-12-22T06:52:13.069709Z",
+  "created": "2026-12-22T06:48:56.713Z",
+  "description": "SodaFlow - Functional Reactive Programming (FRP) library for .NET.",
+  "iconFile": "SodaFlow.png",
+  "id": "SodaFlow",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-22T06:51:41.873Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "SUShGhSVXJC+yy9KW11NTPS4DX+EFlxa2aDnqBhMZO+xJCkH89OjFBIU+0NqxEIRiGzNzsJ3R7CbOrneD8OolA==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 774189,
+  "projectUrl": "https://github.com/MorseCode-Software/SodaFlow",
+  "published": "2026-12-22T06:48:56.713Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "6.1.0\n\nRequires SodaFlow.Core 6.1.0 or later and SodaFlow.Functional 4.x, which ship in the same release. Widen, OrElseStreams,\nMergeStreams, and ListenOn call code that SodaFlow.Core 6.1.0 adds.\n\nNew: Widen gives a cell, a stream, or a behavior as one of a base type of its values. It is the covariant upcast. For\nexample, cell.Widen<IReadOnlyList<IRow>>() on a Cell<List<Row>> gives a Cell<IReadOnlyList<IRow>>. It replaces a Map\nwhose function only converts a value to its base type, and the compiler checks that the type is a base type. It works\nonly for values of a reference type, because .NET has covariance only for those. To a base type, it is a map, so it\ncosts what a map costs. To the type itself, it gives the same object and costs nothing. A null argument throws\nArgumentNullException. The loop analyzers read Widen as they read a map: a read of Widen of a placeholder before the loop\ncloses is SF1001, and a loop closed with one is SF1002.\n\nNew: OrElseStreams and MergeStreams merge one stream from each item of the collection that a cell holds.\nitems.OrElseStreams(selector) gives what items.Map(list => list.Select(selector).OrElse()).SwitchS() gives: the first\nfiring of each transaction, from the earliest item that fires. items.MergeStreams(selector) gives each firing of the\ntransaction in one IReadOnlyCollection, as the switch of a Merge with a concatenation gives. That switch builds a new\nmerge at each new collection, with one link per item, and drops each link of the old one. These keep the link of each\nstream that stays and link only the streams that came. Thus, one row that comes, leaves, or moves in a page of a\nthousand rows costs a few links, not a thousand. On .NET 10 at a thousand rows, a row that leaves or arrives allocates\n8.0 KB with either method. The switch of an OrElse allocates 295 KB, and the switch of a Merge 622 KB. The build of\nOrElseStreams allocates 308 KB, about a tenth more than its idiom, and the build of MergeStreams half of what its idiom\nallocates. On .NET Framework 4.7.2, the build allocates 432 KB, 55 percent more than the switch of an OrElse. A new\ncollection takes effect at the commit of its transaction, as in the switch. The collection that MergeStreams sends is\nread-only, and is not an array, because each listener gets the same one. OrElseStreams takes an ICell<IReadOnlyList<T>>\nand MergeStreams an ICell<IReadOnlyCollection<T>>, so a cell of List<T>, ImmutableList<T>, or HashSet<T> binds with no\nmap. A cell of a struct, such as ImmutableArray<T>, does not bind, because variance does not apply to a value type.\n\nNew: ListenOn, for a Stream and a Cell, runs the handler outside the transaction lock. It takes a post function, such as\nthe Post of a dispatcher, and calls it inside the transaction with each value; the handler runs wherever that queue runs\nit. Use it for a handler that has to wait for another thread, such as one that must run on the UI thread: a Listen\nhandler runs inside the transaction, which holds a lock for the whole process, so that wait deadlocks with any\ntransaction the other thread opens. Because the post function is called inside the transaction, the queue gets the\nvalues in transaction order, even from several threads. It is called only when the transaction commits, so a value from\na transaction that fails never reaches the queue. A post function that throws does not undo the transaction, which has\ncommitted: the other listeners and the posted actions still run, and then the exception reaches the code that ended the\ntransaction. A value still queued when the listener is disposed does not reach the handler. The analyzer's rule SF2001\nreports a ListenOn whose listener nothing holds, as it does for Listen.\n\nNew: the loop analyzer reads the Dispose of a DisposableGroup, from SodaFlow.Bindable.ObjectModel.Core 5.1.0, as a\nDispose of each object that Add gave the group. Thus, a bindable action in the group whose enablement reads the\nplaceholder gets SF1001 at a Dispose of the group in the block, also at the end of a using. For an object of your own\ntype in the group, the analyzer reads its Dispose there. A Dispose of the group after the loop closes gets no report,\nand neither does an object whose Dispose reads no cell. A group that the analyzer cannot follow, such as one from a\nparameter, gets no report.\n\nChanged: code that gives a null argument to one of these calls ran on 6.0.0, and now gets ArgumentNullException at\nthe call: Merge with a null function when the two streams never fire in the same transaction, a stream sink with a null\ncoalesce and at most one send in each transaction, Transaction.Post with a null onFailure when the action completes, a\nSecondsTimerSystem with a null handleException when no callback throws, AsStream and AsCell of a null sink, which gave\nnull, and Listener.Append with a null listener, which skipped it. Each public member now throws ArgumentNullException at\nthe call when a reference argument that must not be null is null, and the exception names that argument. A member that\nthrew NullReferenceException from inside SodaFlow throws ArgumentNullException instead. A member that kept the null and\nfailed later, often at the first firing, now fails at the call. One such failure lasted past one transaction: after\nTransaction.OnStart(null), each later transaction in the process threw. Code that gives no null argument runs as before.\nA value of a type parameter, such as the value of Send or the initial value of Hold, can still be null.\n\nChanged: code that gives a list with a null element to Listener.CreateComposite, or a list whose only element is null to\nOrElse or Merge of a list of streams, ran on 6.0.0, and now gets ArgumentException at the call. On 6.0.0, the composite\nkept the null and skipped it when disposed, and OrElse and Merge gave null. Code that gives a list with a null element\nto the list forms of Lift for cells and behaviors, or a longer such list to OrElse or Merge, got NullReferenceException\nfrom inside SodaFlow, and now gets ArgumentException at the call. The exception names the argument and the index of the\nnull. A list that is a sequence and not a collection is still read once.\n\nChanged: code that changes its list after a call to Listener.CreateComposite now sees no effect from the change, as the\ndocumentation of CreateComposite says. On 6.0.0, the composite read the list when disposed. Thus, it stopped a listener\nthat was added to the list after the call, and it did not stop a listener that was replaced by null.\n\nChanged: StreamLooper<T>, CellLooper<T>, and BehaviorLooper<T>, which Stream.Loop, Cell.Loop, and Behavior.Loop return,\nare readonly structs, because none of them holds state. Code that keeps one in a readonly field or gives it as an in\nparameter now calls it with no defensive copy. Code that uses one compiles and runs as before.\n\nChanged: rule SF2001 also reports a call to MapAsync or ListenAsync of SodaFlow.Async whose status nothing holds, in\nthe forms that it reports for Listen: a statement of the call alone, a discard, or a local that no later code reads.\nThe status holds the pipeline, and when nothing holds the status, a garbage collection stops the pipeline with no\nmessage. A status of which the code keeps only IsRunning or Items is held, because each of those holds the pipeline.\nThe two code fixes keep the status in a field or hold it with a using declaration. The field fix is not offered in a\ngeneric method when the type of the status names a type parameter of the method, such as AsyncListenStatus<T>, because\na field cannot name that type parameter. The rule finds a pipeline by the type of the result, so it also reports a call\nfrom C# to a function of SodaFlow.FSharp.Async.\n\nChanged: the loop analyzer knows ListenAsync, new in SodaFlow.Async 6.1.0, as it knows MapAsync. Its handler runs after\nthe call, so a read in the handler is not a read in the loop block, and its status and its cancelMatchingComparer are\nread as those of MapAsync are.\n\nChanged: the package does not depend on System.ValueTuple. The ValueTuple types are part of every framework\nthat this package targets, and on each of them the System.ValueTuple package gives only an empty marker.\n\nAn application on .NET Framework 4.6.2 to 4.7 now gets System.ValueTuple.dll from the .NET Standard support files\nof the .NET SDK, and not from the System.ValueTuple package. Most applications do nothing about this. If the\napp.config of the application has a binding redirect for System.ValueTuple that was written by hand, remove the\nredirect, or add a reference to version 4.6.2 of the System.ValueTuple package to the application.\n\nFixed: the notes of 6.0.0 say that ExcludeAssets=\"analyzers\" on the reference removes the analyzer. It does not, because\nthe .NET SDK still gives the analyzer to the compiler. To silence a rule, add its id to NoWarn, or set its severity in\n.editorconfig. To remove the analyzer, for example from a project on a compiler that gives warning CS9057, use the\ntarget that https://morsecode-software.github.io/SodaFlow/docs/loops.html#the-loop-analyzer gives.\n\nFixed: rule SF1004 now reports a partial constructor of C# 14 whose body samples a looped cell that the constructor\ngets. The analyzer read the part of the constructor that has no body, so it reported nothing, and the sample threw at\nrun time. A partial constructor that does not sample gets no report.\n\nFixed: rule SF1004 now reports an instance compound assignment operator of C# 14, such as void operator +=(Cell<int> c),\nthat samples a looped cell that it gets. Rule SF1005 now reports an instance ++ or -- operator of C# 14 that samples a\nmember built from a looped value. The analyzer gave the left operand to the operator as its argument and lost the right\noperand, so it reported nothing, and the sample threw at run time.\n\nFixed: the code fix \"Keep the listener in a field\" for rule SF2001 is no longer offered for a call in the body of a\nloop, or in a lambda, an anonymous method, or a local function. That code can run more than once, and each run wrote the\nsame field. The field kept only the last listener, so the earlier ones were still dropped, and the warning went away.\nThe fix \"Hold the listener to the end of the block with 'using'\" is still offered there, and the same applies to the\nstatus of MapAsync and ListenAsync.\n\nFixed: the loop analyzer no longer stops the build with \"Stack overflow\", and no longer takes seconds or minutes for\none method, on a loop in a loop block that builds a chain of objects. In such a chain, each new object holds the object\nbefore it, as in head = new Node { C = l, Next = head }. Each read of the loop made the chain one level deeper, so the\nanalyzer did not find an end. The analyzer now keeps eight levels of objects in objects, and one summary of the levels\nbelow them. A read of a looped cell in a deeper level still gets its report.\n\nFixed: the loop analyzer no longer runs without end, or stops the build with \"Stack overflow\", on a loop in a loop\nblock that puts the object of each turn into a cell or a stream that the object of the next turn holds, as in\nprevious = Cell.Constant<Row?>(new Row(previous, total)). It also no longer takes seconds or minutes on a loop that\nputs the object of each turn into several members of the next object, as in t = new Tree { A = t, B = t, C = l }.\nWhat the analyzer knows about such a loop grew at each turn that it read, and it read the loop again until that\nstopped growing. It now stops reading such a loop at a limit, and keeps what it found in the turns that it read. A read\nof a looped cell that those turns make still gets its report. A read that only a later turn makes can get no report.\n\nFixed: a cell that a failed transaction built with HoldLazy, AccumLazy, CollectLazy, ConstantLazy, or a cell loop now\nstarts from the value at the build, as a cell built with Hold from Sample does, and not from the value at its first\nread after the failure. This comes from SodaFlow.Core 6.1.0, whose notes describe it, including the exception of a\nsample whose read throws after the failure. The documentation of SampleLazy and LazySample no longer says that a\ntransaction that fails forgets the value of a lazy sample.\n\nEarlier versions: https://github.com/MorseCode-Software/SodaFlow/blob/main/src/CSharp/SodaFlow/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#repository",
+    "commit": "a32c3f0c33db6041d0d62afc4e6a9b7cd6c23c35",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/SodaFlow"
+  },
+  "title": "SodaFlow for .NET",
+  "verbatimVersion": "6.1.0",
+  "version": "6.1.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/.netframework4.7.2/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/.netframework4.7.2/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.1.0, 7.0.0-0.0)"
+        }
+      ],
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/net6.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/net6.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.1.0, 7.0.0-0.0)"
+        }
+      ],
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/net8.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/net8.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.1.0, 7.0.0-0.0)"
+        }
+      ],
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/.netstandard2.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.0, 5.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#dependencygroup/.netstandard2.0/sodaflow.core",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Core",
+          "range": "[6.1.0, 7.0.0-0.0)"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#SodaFlow.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 5173,
+      "fullName": "SodaFlow.nuspec",
+      "length": 14592,
+      "name": "SodaFlow.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 645,
+      "fullName": "README.md",
+      "length": 1380,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#SodaFlow.png",
+      "@type": "PackageEntry",
+      "compressedLength": 13741,
+      "fullName": "SodaFlow.png",
+      "length": 14813,
+      "name": "SodaFlow.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#analyzers/dotnet/cs/SodaFlow.Analyzers.CodeFixes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 22003,
+      "fullName": "analyzers/dotnet/cs/SodaFlow.Analyzers.CodeFixes.dll",
+      "length": 36864,
+      "name": "SodaFlow.Analyzers.CodeFixes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#analyzers/dotnet/cs/SodaFlow.Analyzers.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 468359,
+      "fullName": "analyzers/dotnet/cs/SodaFlow.Analyzers.dll",
+      "length": 998912,
+      "name": "SodaFlow.Analyzers.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/net472/SodaFlow.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 30804,
+      "fullName": "lib/net472/SodaFlow.dll",
+      "length": 73728,
+      "name": "SodaFlow.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/net472/SodaFlow.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27570,
+      "fullName": "lib/net472/SodaFlow.xml",
+      "length": 313717,
+      "name": "SodaFlow.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/net6.0/SodaFlow.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 36372,
+      "fullName": "lib/net6.0/SodaFlow.dll",
+      "length": 79360,
+      "name": "SodaFlow.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/net6.0/SodaFlow.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27570,
+      "fullName": "lib/net6.0/SodaFlow.xml",
+      "length": 313717,
+      "name": "SodaFlow.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/net8.0/SodaFlow.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 36319,
+      "fullName": "lib/net8.0/SodaFlow.dll",
+      "length": 78848,
+      "name": "SodaFlow.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/net8.0/SodaFlow.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27570,
+      "fullName": "lib/net8.0/SodaFlow.xml",
+      "length": 313717,
+      "name": "SodaFlow.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/netstandard2.0/SodaFlow.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 34411,
+      "fullName": "lib/netstandard2.0/SodaFlow.dll",
+      "length": 77312,
+      "name": "SodaFlow.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#lib/netstandard2.0/SodaFlow.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 27570,
+      "fullName": "lib/netstandard2.0/SodaFlow.xml",
+      "length": 313717,
+      "name": "SodaFlow.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.22.06.52.13/sodaflow.6.1.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12991,
+      "fullName": ".signature.p7s",
+      "length": 12991,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "frp",
+    "reactive",
+    "functional-reactive-programming",
+    "cell",
+    "stream"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

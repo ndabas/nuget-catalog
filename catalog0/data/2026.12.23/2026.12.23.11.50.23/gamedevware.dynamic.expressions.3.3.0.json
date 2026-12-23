@@ -1,0 +1,285 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Denis Zykov",
+  "catalog:commitId": "57a1482b-5945-4c5b-a9af-e9bc429e7208",
+  "catalog:commitTimeStamp": "2026-12-23T11:50:23.1799088Z",
+  "copyright": "(c) Denis Zykov, GameDevWare 2026",
+  "created": "2026-12-23T11:45:28.89Z",
+  "description": "C# expression parsing and execution library. Designed for AOT runtimes (Unity's IL2CPP, .NET Native, Mono AOT).",
+  "id": "GameDevWare.Dynamic.Expressions",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-23T11:50:17.21Z",
+  "licenseUrl": "https://raw.githubusercontent.com/deniszykov/csharp-eval-unity3d/master/License.md",
+  "listed": true,
+  "packageHash": "YxsBS8sEg0jozPfLHC9PZELTgXABQjP4OtJk/be+c3Pfngz6AaHcKCcmfmZFW5RUS9FWC88X5owymj73Vz35vw==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 1078560,
+  "projectUrl": "https://github.com/deniszykov/csharp-eval-unity3d",
+  "published": "2026-12-23T11:45:28.89Z",
+  "releaseNotes": "# 3.3.0\nBREAKING CHANGE: Expressions can use only public members of types. Private, protected and internal methods, fields and properties, and non-public accessors of public properties, are not available by default. Previously any expression could call or change them on every type it had access to. It also applies to unpacking of packed expressions and to custom `ITypeResolver` implementations.\nTo get the old behaviour create the type resolver with `TypeDiscoveryOptions.NonPublicMembers`, and don't use it for expressions from untrusted sources:\n```csharp\nvar typeResolver = new KnownTypeResolver(new[] { typeof(MyType) }, null, TypeDiscoveryOptions.All | TypeDiscoveryOptions.NonPublicMembers);\nCSharpExpression.Evaluate<int>(\"MyType.PrivateMethod()\", typeResolver);\n```\nTo add it to an existing resolver, including `AssemblyTypeResolver`, wrap it: `new KnownTypeResolver(null, existingResolver, TypeDiscoveryOptions.All | TypeDiscoveryOptions.NonPublicMembers)`.\nTo enable it for all calls without explicit type resolver, set such resolver to `Binder.DefaultTypeResolver` at startup.\nCustom `ITypeResolver` should implement `IMemberAccessResolver` and return `true` for non-public members it allows.\nBREAKING CHANGE: Arithmetic operations and conversions are not checked for overflow by default, as in C#: `(byte)x` with `x = 300` is `44`. Previously `OverflowException` was thrown. To get the old behaviour wrap the expression into `checked(...)`, or build the syntax tree with `ToSyntaxTree(checkedScope: true)` and bind it with `Binder`. `CSharpExpression.DEFAULT_CHECKED_SCOPE` is `false` now. Operations in already saved syntax trees and packed expressions stay checked.\nBREAKING CHANGE: Overflow in constant expressions (`int.MaxValue + 1`, `(byte)300`) is an error during binding. Use `unchecked(...)` to truncate the value.\nBREAKING CHANGE: Power operator `**` always returns `double`: `2 ** 0.5` is `1.414...`, `2 ** -1` is `0.5`. Previously result had the type of the left operand. To get the old result use a cast: `(int)(2 ** 3)`.\nBREAKING CHANGE: Only `int` constants are implicitly converted to smaller types, and non-negative `long` constants to `ulong`, as in C#. `new int[] { 1L }` and `200u` for a `byte` parameter are errors, use an explicit cast.\nfeature: Added digit separators and binary literals: `1_000`, `0xFF_FF`, `0b1010`.\nfeature: Added `TypeDiscoveryOptions.NonPublicMembers` option. It is not a part of `TypeDiscoveryOptions.All`.\nfeature: Added `IMemberAccessResolver` interface for type resolvers which control access to non-public members.\nfix: Object initializers can assign properties with non-public setter when `TypeDiscoveryOptions.NonPublicMembers` is set. It was not possible in 3.2.1.\nfix: `ExpressionPacker` can pack and unpack calls of static methods, including extension methods. Previously packing of `Math.Max(1, 2)` failed with `ArgumentNullException`.\nfix: `ExpressionPacker` can unpack calls of generic methods, and selects an overload by argument types when parameter names are the same.\nfix: `ExpressionPacker` can unpack lambdas with parameters. Previously they failed to compile because names of the parameters were lost.\nfix: `ExpressionPacker` selects a constructor overload by argument types when parameter names are the same.\nfix: `-2147483648` is `int`, `-9223372036854775808` is `long`, and negated `uint` is `long`.\nfix: Negative constants and constant expressions are implicitly converted to smaller types: `new short[] { -1 }`.\nfix: Constant with explicit cast could lose the cast in method arguments: `unchecked((byte)300)` was passed as `300`.\nfix: Out of range `decimal` literal is reported by the parser.\nfix: Interpreted (AOT) expressions throw original exceptions of methods, constructors, properties and delegates instead of `TargetInvocationException`.\n# 3.2.1\nBREAKING CHANGE: Unsigned integers are no longer implicitly converted to a smaller or signed type (`uint` to `byte` or `int`, `ulong` to `long`), as in C#. Previously the value was silently truncated in method arguments, and since 3.2.0 in initializers. Use an explicit cast. Constants which fit the target type are still converted.\nBREAKING CHANGE: Dot after a number without a digit after it is member access as in C#: `1.Equals(1)` works, `1.e3`, `1.d` and `1. + 2` are errors.\nBREAKING CHANGE: Object initializers can't assign read-only fields and properties without public setter.\nfix: Omitted optional parameters take their declared default value instead of `default(T)`.\nfix: Real number literals with integer suffix (`1e3u`, `1.5l`) and without exponent digits (`1e`, `1e+`) are reported as errors by tokenizer.\nfix: Constants with exponent from syntax trees saved by versions before 3.1.0 could be bound (`Int32` `\"1e-3\"` as `double`, `Decimal` `\"1e3\"`).\nfix: Array of nullable type `int?[]`: `new int?[] { 1, null }`, `new int?[2]`, `(int?[])x`.\nfix: Conversion with implicit operator to nullable type, e.g. `int` argument for `decimal?` parameter.\n# 3.2.0\nfeature: Added `params` array support for calls of methods, extension methods, constructors, indexers and delegates: `String.Format(\"{0}{1}{2}{3}\", 1, 2, 3, 4)`. Type arguments of generic `params T[]` methods are inferred from the passed values.\nnote: Overloads with `params` now compete with other overloads as in C#, so some calls may bind to a different, better matching overload. With equal match the overload without `params` array expansion is preferred.\nfix: Values in object, collection and array initializers are converted to the type of the member, `Add` parameter or array element: `new C { DoubleField = 2 }`, `new List<object> { 1 }`, `new double[] { 1, 2 }`. Previously they failed to bind, and assigning a value type to an `object` or `T?` member could crash the process or store garbage when compiled with `Expression.Compile()`.\n# 3.1.0\nfeature: Added extension method invocation and LINQ queries in expressions, with type argument inference for generic methods.\nfeature: Added hexadecimal integer literals (`0x1F`, `0xFFu`, `0x10L`, `0x10ul`).\nfeature: Added verbatim string literals (`@\"c:\\temp\"`, `\"\"` as escaped quote).\nBREAKING CHANGE: Applied C# cast disambiguation rule. `(x) - 1` and `(x) + 1` are now binary operations, not casts. `(T)y` is a cast only if `T` is a keyword type (`int`, `int?`, `T[]`) or the token after `)` is `~`, `!`, `(`, identifier, literal, number or `new`. Write `(Int32)(-1)` or `(int)-1` instead of `(Int32)-1`.\nBREAKING CHANGE: String escapes follow C#: added `\\a`, `\\v`, `\\0`, `\\U00000000`, `\\x` takes 1-4 hex digits (`\"\\x038\"` is `\"8\"`), removed non-C# decimal escapes like `\"\\112\"`.\nBREAKING CHANGE: `**` operator is right-associative and binds tighter than `*`, `/`, `%`: `2 ** 3 ** 2` is `512`, `2 * 3 ** 2` is `18`.\nfix: Integer literals take the first fitting type per C# spec: `int`, `uint`, `long`, `ulong` (with `u` suffix: `uint`, `ulong`; with `l` suffix: `long`, `ulong`). Values beyond `ulong` report \"Integral constant is too large\".\nfix: Exponent-only number literals are `double` (`1e5`, `2E3`). Exponent is allowed in `decimal` literals (`1e5m`).\nfix: Exponent accepts a sign only right after `e`, so `1e5+3` is an addition.\nfix: Keyword followed by a digit or `_` is part of an identifier (`is_valid`, `new_value`, `as_x`, `is2`).\nfix: `?.` followed by a digit is a conditional with a short number (`x?.5:1`).\nfix: Closing bracket must match the opening one, `(1 + 2]` and `a[0)` are errors now.\nfix: Lambda is right-associative, curried lambdas `x => y => x` are supported.\nfix: Expression nesting depth is limited to 256, deeply nested expressions throw `ExpressionParserException` instead of crashing with `StackOverflowException`. Errors deep inside nested expressions no longer exhaust the stack.\nfix: Char literal must contain exactly one character.\nfix: Correct line/column positions for identifiers, tokenizer errors and tokens after multiline string literals.\nfix: `f(a < b, c > d)` is parsed as comparisons, not generic arguments.\nfix: Cast to array type `(int[])x`, including jagged arrays.\n# 3.0.2\nfeature: Added out/ref parameter write-back for Invoke node and AOT expression executor.\nfix: Fixed multi-dimensional array packing/unpacking.\nchore: Added better documentation.\n# 3.0.1\nfix: Added formatting of new expression types (Member Init/List Init) from the syntax tree.\nfix: changed the name of `Assignment` binding name to `AssignmentBinding`, the code is backwards compatible with the old name.\n# 3.0.0\nBREAKING CHANGE: Changed the distribution form to Unity Package instead of a library.\nfeature: Added parser support for object initializers and collections initializers.\nfix: fix for Mono failture to return underlying type code for Enum types\nfix: fixed detection of IsByRefLike types in reflection on Mono.\nchore: Increased C# language support to version 7.3 and formatted the code.\nBREAKING CHANGE: Raised the minimum .NET Framework version to 4.6.\nchore: Added new compilation targets to support modern .NET versions.\n# 2.3.0\nfix: fixed netcore related error with enumerable.empty<T>\nfeature: added  optional `global` parameter to all CSharpExpression methods to allow specify global object for expression.\ntest: removed flaky test with double.tostring() comparison\nfix: fixed typo in `arg4Name` in `CSharpExpression.ParseFunc{4}` and `CSharpExpression.ParseAction{4}`\n# 2.2.9\nfix: fixed error with instantiated generic method on types (which is impossible in normal conditions, but fine for Unity AOT runtime).\n# 2.2.8\n- made AotCompilation.IsAotRuntime is mutable, this will allow to signal for AOT runtime and suppress further checks.\n# 2.2.7\n- added public CSharpExpression.Format method for SyntaxTreeNode\n# 2.2.6\n- changed order or SyntaxTreeNode fields and added \"original C# expression\" field to parsed AST.\n- refactored C# expression rendering to support null-propagation expressions, type aliases (int, byte, object ...),\n- renamed \"Render\" methods to \"FormatAsCSharp\". Now it is \"formatting\"\n- moved c# \"formatting\" methods to CSharpExpression class\n- mark old \"Parse\" functions as errors\n- mark old \"Render\" methods as obsolete\n- renamed CSharpExpressionFormatter to CSharpExpressionFormatter\n- fixed indexer experssion rendering\n- refactored NameUtils to properly render C# type names\n# 2.2.5\nrenamed ParseTreeNode.Lexeme to .Token\nrenamed few member of TokenType for better clarity\nadded documentation file in Unity project assets\nchanged 'propertyOrFieldName' attribute to 'name' in SyntaxTreeNode\nrenamed PropertyOfFieldBinder to MemberBinder\nchanged 'PropertyOrField' expression type to 'MemberResolve' in SyntaxTreeNode\nadded backward compatibility checks in all related classes\n# 2.2.4\nadded protection against wrong expressions like 'a b' which later bound as 'b'\nfixed some tokenization errors:\n- 'issa'scanned as 'is'[Operator] and 'sa'[Identifier], now as 'issa'\n- '.09' scanned as '.'[Operator] and '09'[Number], now as '0.09'\n- '0.1x' scanned as '0.1'[Number] and 'x'[Identifier], now cause error\nadded method call support for numbers (example 1.ToString())\nadded short number notation (examples '.9' for '0.9')\nadded '@' prefix for identifiers (example '@is') https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/tokens/verbatim\ndone small Tokenizer optimization (reduced string allocation during scanning)\n# 2.2.3\nadded ExpressionPacker type. This type allows packing/unpacking expressions into primitive structures (Dictionaries, Arrays...). These structures  could be serialized and wired by network or stored for future use.\nadded better error message for some binding cases\ndenying call to 'Type.InvokeMember' if 'Type' is not within 'known types'.\n# 2.2.2\n* fixed conditional operator (a ? b : c) parsing with method call in place of 'b'\n# 2.2.1\n* fixed IL2CPP compilation error due _Attribute interface complilation failure\n* added few interfaces to AOT.cs file for better AOT coverage\n# 2.2.0\nFeatures\n* added support for void expressions (Action<> delegates)\n* added support of '.NET Standart 1.3' and '.NET Core 2.0' platforms",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#repository",
+    "commit": "cbb251618ac32e323fc86c9fb8bb297009bfebf5",
+    "type": "git",
+    "url": "https://github.com/deniszykov/csharp-eval-unity3d"
+  },
+  "requireLicenseAcceptance": true,
+  "verbatimVersion": "3.3.0",
+  "version": "3.3.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net10.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/.netframework4.5",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": ".NETFramework4.5"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/.netframework4.6.1",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": ".NETFramework4.6.1"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/.netframework4.8",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": ".NETFramework4.8"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/.netcoreapp3.1",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": ".NETCoreApp3.1"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/.netstandard1.6",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/.netstandard1.6/netstandard.library",
+          "@type": "PackageDependency",
+          "id": "NETStandard.Library",
+          "range": "[1.6.1, )"
+        }
+      ],
+      "targetFramework": ".NETStandard1.6"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#dependencygroup/.netstandard2.1",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": ".NETStandard2.1"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#GameDevWare.Dynamic.Expressions.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 5558,
+      "fullName": "GameDevWare.Dynamic.Expressions.nuspec",
+      "length": 13747,
+      "name": "GameDevWare.Dynamic.Expressions.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net10.0/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 119453,
+      "fullName": "lib/net10.0/GameDevWare.Dynamic.Expressions.dll",
+      "length": 309248,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net10.0/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13192,
+      "fullName": "lib/net10.0/GameDevWare.Dynamic.Expressions.xml",
+      "length": 164032,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net45/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 118069,
+      "fullName": "lib/net45/GameDevWare.Dynamic.Expressions.dll",
+      "length": 305664,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net45/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13192,
+      "fullName": "lib/net45/GameDevWare.Dynamic.Expressions.xml",
+      "length": 164032,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net461/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 118056,
+      "fullName": "lib/net461/GameDevWare.Dynamic.Expressions.dll",
+      "length": 305664,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net461/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13192,
+      "fullName": "lib/net461/GameDevWare.Dynamic.Expressions.xml",
+      "length": 164032,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net48/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 118023,
+      "fullName": "lib/net48/GameDevWare.Dynamic.Expressions.dll",
+      "length": 304640,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net48/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13192,
+      "fullName": "lib/net48/GameDevWare.Dynamic.Expressions.xml",
+      "length": 164032,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net6.0/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 119519,
+      "fullName": "lib/net6.0/GameDevWare.Dynamic.Expressions.dll",
+      "length": 309760,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/net6.0/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13192,
+      "fullName": "lib/net6.0/GameDevWare.Dynamic.Expressions.xml",
+      "length": 164032,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/netcoreapp3.1/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 119356,
+      "fullName": "lib/netcoreapp3.1/GameDevWare.Dynamic.Expressions.dll",
+      "length": 309248,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/netcoreapp3.1/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13192,
+      "fullName": "lib/netcoreapp3.1/GameDevWare.Dynamic.Expressions.xml",
+      "length": 164032,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/netstandard1.6/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 118756,
+      "fullName": "lib/netstandard1.6/GameDevWare.Dynamic.Expressions.dll",
+      "length": 307200,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/netstandard1.6/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13133,
+      "fullName": "lib/netstandard1.6/GameDevWare.Dynamic.Expressions.xml",
+      "length": 163715,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/netstandard2.1/GameDevWare.Dynamic.Expressions.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 118871,
+      "fullName": "lib/netstandard2.1/GameDevWare.Dynamic.Expressions.dll",
+      "length": 307712,
+      "name": "GameDevWare.Dynamic.Expressions.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#lib/netstandard2.1/GameDevWare.Dynamic.Expressions.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 13133,
+      "fullName": "lib/netstandard2.1/GameDevWare.Dynamic.Expressions.xml",
+      "length": 163722,
+      "name": "GameDevWare.Dynamic.Expressions.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.11.50.23/gamedevware.dynamic.expressions.3.3.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12985,
+      "fullName": ".signature.p7s",
+      "length": 12985,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "eval",
+    "parser",
+    "compiler",
+    "expressions",
+    "unity3d",
+    "aot"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

@@ -1,0 +1,234 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Denys Omelianenko",
+  "catalog:commitId": "3a20460c-f0a4-40e2-896e-39a1829804ee",
+  "catalog:commitTimeStamp": "2026-12-23T21:53:12.6424522Z",
+  "copyright": "Copyright (c) 2026 Denys Omelianenko",
+  "created": "2026-12-18T21:40:32.213Z",
+  "description": "Fast arbitrary-precision integers for .NET: an alternative to System.Numerics.BigInteger with the same API (operators, Parse / ToString, bytes, generic math). Hand-written assembly kernels (x64, x86, ARM64, ARMv7) and sub-quadratic algorithms make it faster than BigInteger at every size on x64 (on ARM64 on par at a few words; on 32-bit ARM from 8-32 words): 1.1-5x on numbers of a few words, 10-100x on large ones (against .NET 10; multiplication, division, decimal conversion). The same kernels in the C++ version run on par with GMP on x64 and x86. No native dependencies to install; a managed core runs on every other platform.",
+  "id": "FullInt",
+  "isPrerelease": true,
+  "lastEdited": "2026-12-23T21:52:41.673Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "sO19UkI3GKjIzwMCijdW1J2I4bfunAmWPOTUDD94f8WKV5b2UlMDOArAPxUoDyHaFXKth2LYoJzONOe5tHavHA==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 299652,
+  "projectUrl": "https://github.com/denis-king/FullInt",
+  "published": "2026-12-18T21:40:32.213Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "The second preview (2026-12-18): faster than preview.1 in most operations on every platform, and\nthe library now tunes its thresholds and kernel versions to the CPU it runs on - by hand, on the\nfirst run, or in the background. Both previews measured side by side on the same machines, every\ntable: [docs/benchmarks/2026-12-18-preview2.md](https://github.com/denis-king/FullInt/blob/master/docs/benchmarks/2026-12-18-preview2.md).\n\n### In short\n\n**Speed against preview.1** - how many times as fast (preview.1's time / preview.2's, the geometric\nmean over the sizes):\n\n| | Windows x64, C++ | Linux x64, C++ | ARM64 (Neoverse-N1), C++ | .NET 10, Windows x64 |\n|---|---|---|---|---|\n| `c / b`, 4-256 words | 1.43 | 1.49 | 1.20 | 1.39 |\n| `c / b`, 1024-16384 words | 1.21 | 1.14 | 1.50 | 1.18 |\n| `c % b`, 4-256 / 1024-16384 words | 1.34 / 1.30 | 1.24 / 1.17 | 1.11 / 1.67 | 1.32 / 1.29 |\n| `Parse`, 1-2 / 4-256 / 1024+ words | 2.11 / 1.38 / 1.21 | 1.54 / 1.39 / 1.19 | 1.75 / 1.22 / 1.30 | 1.07 / 1.21 / 1.13 |\n| `ToString()`, 4-256 / 1024+ words | 1.07 / 1.13 | 1.04 / 1.18 | 1.54 / 1.30 | 1.06 / 1.13 |\n| `a * b`, 1024-16384 words | 1.05 | 1.07 | 1.30 | 1.09 |\n| shifts into a result, 4-256 words | 1.36-1.56 | 1.14-1.24 | 1.0 | 1.07 |\n| add, subtract, AND, compare, short products | 1.0 | 1.0 (compare 1.2-1.3) | 1.0 | 1.0 |\n\n**The race with GMP 6.3** (C++, Zen 3 and Neoverse-N1, 1-16384 words; cells slower than GMP out of\n228, preview.1 -> preview.2):\n- GMP as Windows, Linux distributions and vcpkg ship it: vcpkg's (MSVC, generic) 22 -> 15, the fat\n  build (MSYS2) about 41 -> 2, Ubuntu's 50 -> 9; none of preview.2's by more than 8% (add / subtract\n  into a result, remainder into a result at 4 words).\n- GMP built for this CPU (Zen 3): 99 -> 30 (by more than 5%: 73 -> 10) - behind in products at 256\n  words (1.08-1.09), division and remainder at 1024 (1.11-1.14), remainder at 256 (1.06).\n- ARM64 against Ubuntu's GMP: 96 -> 63 (by more than 5%: 74 -> 23) - the into-a-result shifts / AND /\n  subtraction at 4-64 words (up to 1.18), products at 128-256 words (1.04-1.07), division at 8-256\n  (1.02-1.07); ahead from 1024 words in products, division and `ToString`.\n\n**.NET against BigInteger** (.NET 10, Windows x64): 1.3-99x faster in every cell but `ToString` of 2-4 words, division 6-10x\nat 16-128 words (was 4.5-7x), 27x at 16384; `ToString` of 2-4 words is level (0.9-1.1).\n\n**New:** tuning to the CPU (`fullint_tune`, `FullInt.Benchmarks tune`, a profile per CPU, kernel\nversions as settings, the strong core, `EnsureProfile` / `FULLINT_PROFILE=auto` on the first run,\n`TuneInBackground` / `FULLINT_PROFILE=background`; docs/TUNING.md), the library's version in the\nprofile. **Breaking (C++ only):** the threshold variables are proxies of the settings snapshot\n(below). **Fixed:** the managed core on Mono (iOS, Android) without the native library, a C++\n`FullInt` before `main`, `fullint_tune` taking hours on x64 / x86, the tuner on fast operations.\n\n### Breaking changes\n\n- **C++, the threshold variables are proxies now** (`Karatsuba::Threshold`, `FullIntEngine::ToStringThreshold`,\n  `BurnikelZiegler::Threshold`, ...): they read and publish the settings snapshot. Reading one as an `int`\n  and assigning to it work as before; taking its address, binding it to `int&` or passing it to\n  `std::max` / `std::min` next to an `int` needs a cast, `(int)Karatsuba::Threshold`. .NET: no changes\n  (nothing removed or changed in the public API since 1.0.0-preview.1, checked against the published\n  package).\n\n\nAll changes, in detail: https://github.com/denis-king/FullInt/blob/master/CHANGELOG.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#repository",
+    "branch": "refs/heads/master",
+    "commit": "fae07df862bd7865665a930f17619bf3e924c0fb",
+    "type": "git",
+    "url": "https://github.com/denis-king/FullInt"
+  },
+  "verbatimVersion": "1.0.0-preview.2",
+  "version": "1.0.0-preview.2",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#dependencygroup/.netstandard2.0/microsoft.bcl.hashcode",
+          "@type": "PackageDependency",
+          "id": "Microsoft.Bcl.HashCode",
+          "range": "[1.1.1, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#dependencygroup/.netstandard2.0/system.memory",
+          "@type": "PackageDependency",
+          "id": "System.Memory",
+          "range": "[4.5.5, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#FullInt.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 2546,
+      "fullName": "FullInt.nuspec",
+      "length": 5427,
+      "name": "FullInt.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 2176,
+      "fullName": "README.md",
+      "length": 4374,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#build/FullInt.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 782,
+      "fullName": "build/FullInt.targets",
+      "length": 1793,
+      "name": "FullInt.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#buildTransitive/FullInt.targets",
+      "@type": "PackageEntry",
+      "compressedLength": 782,
+      "fullName": "buildTransitive/FullInt.targets",
+      "length": 1793,
+      "name": "FullInt.targets"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#lib/net8.0/FullInt.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 86369,
+      "fullName": "lib/net8.0/FullInt.dll",
+      "length": 204800,
+      "name": "FullInt.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#lib/net8.0/FullInt.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 20111,
+      "fullName": "lib/net8.0/FullInt.xml",
+      "length": 85420,
+      "name": "FullInt.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#lib/netstandard2.0/FullInt.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 74585,
+      "fullName": "lib/netstandard2.0/FullInt.dll",
+      "length": 173568,
+      "name": "FullInt.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#lib/netstandard2.0/FullInt.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 19432,
+      "fullName": "lib/netstandard2.0/FullInt.xml",
+      "length": 82224,
+      "name": "FullInt.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#runtimes/linux-arm/native/libFullIntOperations_linux_arm.so",
+      "@type": "PackageEntry",
+      "compressedLength": 7376,
+      "fullName": "runtimes/linux-arm/native/libFullIntOperations_linux_arm.so",
+      "length": 20552,
+      "name": "libFullIntOperations_linux_arm.so"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#runtimes/linux-arm64/native/libFullIntOperations_linux_arm64.so",
+      "@type": "PackageEntry",
+      "compressedLength": 13968,
+      "fullName": "runtimes/linux-arm64/native/libFullIntOperations_linux_arm64.so",
+      "length": 71176,
+      "name": "libFullIntOperations_linux_arm64.so"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#runtimes/linux-x64/native/libFullIntOperations_linux_x64.so",
+      "@type": "PackageEntry",
+      "compressedLength": 27407,
+      "fullName": "runtimes/linux-x64/native/libFullIntOperations_linux_x64.so",
+      "length": 126872,
+      "name": "libFullIntOperations_linux_x64.so"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#runtimes/win-x64/native/FullIntOperations_win_x64.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 17557,
+      "fullName": "runtimes/win-x64/native/FullIntOperations_win_x64.dll",
+      "length": 70144,
+      "name": "FullIntOperations_win_x64.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#runtimes/win-x86/native/FullIntOperations_win_x86.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 9875,
+      "fullName": "runtimes/win-x86/native/FullIntOperations_win_x86.dll",
+      "length": 26624,
+      "name": "FullIntOperations_win_x86.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.23.21.53.12/fullint.1.0.0-preview.2.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12992,
+      "fullName": ".signature.p7s",
+      "length": 12992,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "bigint",
+    "biginteger",
+    "arbitrary-precision",
+    "bignum",
+    "integer",
+    "math",
+    "numerics",
+    "assembly",
+    "simd"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

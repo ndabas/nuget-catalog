@@ -1,0 +1,134 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "2941268f-a2e7-4cdc-bb80-76eb4e78293d",
+  "catalog:commitTimeStamp": "2026-12-25T04:31:24.0268475Z",
+  "created": "2026-12-25T04:28:14.44Z",
+  "description": "Roslyn analyzers for the conventions that MorseCode Software writes C# with: named arguments in the order of the parameters (MC0001), no explicit cast (MC0002), and the in modifier on each primary constructor parameter of a class or a struct (MC0003).",
+  "developmentDependency": true,
+  "iconFile": "MorseCode.png",
+  "id": "MorseCode.Analyzers",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-25T04:30:48.833Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "QWwXuVRwONjztJ05r55bf/twCAJWUglYQoy8avf8sLwFXFfYPOQ58XEXIMCXxA06XxiXPSgSVXProJDE4UpD0Q==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 75683,
+  "projectUrl": "https://github.com/MorseCode-Software/MorseCode.Toolkit",
+  "published": "2026-12-25T04:28:14.44Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "0.1.3\n\nFixed: MC0003 reported the primary constructor parameter of an attribute, such as\nclass MarkAttribute(int level) : Attribute. C# refuses to apply an attribute whose constructor has an\nin parameter (CS8358), so the change the rule asked for broke every use of the attribute, and in a\nlibrary those uses are in other projects, where the library's own build does not see them. The rule\nnow leaves out a type that derives from System.Attribute, directly or through another attribute,\nabstract or not, as it already left out a params parameter.\n\nFixed: MC0003 reported a by-value scoped parameter, such as\nref struct Window(scoped ReadOnlySpan<int> values). No spelling with in keeps such a value scoped:\nscoped in limits the reference, and the value is then not scoped, so a caller in another type that\nreturns what the constructor made no longer compiles (CS8347). The other advice of the message, to\ncopy the value to a field, is what the compiler refuses for a scoped value (CS8352). The compiler\nalso refuses a member that uses a ref-like parameter (CS9110), so such a parameter cannot become the\nhidden state that the rule is about. The rule no longer reports it.\n\nChanged: on a parameter of a ref struct, MC0003 now asks for scoped in, and its message says so. An\nin parameter of the constructor of a ref struct lets what the constructor makes hold the reference,\nso a caller can no longer return the value when its argument does not outlive the call: a parameter\nof the caller, a constant, or an element of an array. Such a caller fails with CS8347, in whatever\nproject it is. Scoped in keeps the reference in the constructor and leaves every such caller as it\nwas. The rule's id and severity are unchanged.\n\nFixed: MC0003 reported a ref, out, or ref readonly parameter, such as class Doubled(ref int value).\nThe compiler already refuses a member that captures such a parameter (CS9109), so it cannot become\nthe hidden state the rule is about, and a write through ref or out changes the caller's variable,\nwhich is what the modifier is for. Changing it to in would change that contract, so the code fix\nnever offered it, and only a suppression removed the warning. The rule now reports only a parameter\nwith no modifier.\n\nChanged: MC0001 now also checks the arguments of an indexer, such as grid[column: 2, row: 1], and\nthe constructor arguments of an attribute, such as [Range(maximum: 9, minimum: 1)]. Before, it\nchecked calls of methods, local functions, delegates, and constructors only, so named arguments out\nof order in these two places gave no report. An indexer in an object initializer, such as\nnew Grid { [column: 2, row: 1] = 3 }, is checked too. A name with an equals sign in an attribute\nsets a property and is not part of the order. The rule, its message, and its id are as before.\nBecause it now reports more, a build with -warnaserror can fail where it passed with 0.1.2.\n\nFixed: MC0001 got the position of an argument wrong when the argument was in parentheses, in\nchecked(...) or unchecked(...), or in parentheses with the null-forgiving operator, such as\nThree(a: (x), b: 2, c: 3). Such an argument has no operation of its own, so the compiler gives its\noperation the syntax of the expression inside, and the rule found the argument only for a plain\nnull-forgiving operator. Each other one counted as the last parameter. A call in order gave a report,\nsuch as Three(a: (x), b: 2, c: 3) and Three(a: checked(x * 2), b: 2, c: 3), and a call out of order\ncould give none, such as Three(a: 1, c: unchecked(3), b: ((2))). The rule now goes up from the syntax\nof each argument's operation to the argument of the list that holds it, so any such wrapper finds its\nargument. The new code fix reads the order from the rule, so it no longer puts a call that is in order\nout of order, or puts a positional argument after a named one, which does not compile.\n\nFixed: MC0001 reported a call that the compiler puts out of order. An interpolated string handler can\ntake the value of a different parameter, by InterpolatedStringHandlerArgument, and the compiler wants\nthat argument first (CS8950). When its parameter comes after the handler, no call in the order of the\nparameters compiles, so only a suppression removed the warning. A method, a constructor, or an indexer\nwith such a handler now gets no report. The compiler gives CS8947 on such a definition.\n\nFixed: MC0002 said that a cast is not needed wherever an implicit conversion exists, but a cast can\nchoose something even then. (double)sum / count divides doubles and not integers, (object)a ==\n(object)b compares references and not text, and ((IShape)square).Sides reaches a member that the\nclass implements explicitly; without the cast, each does something else or does not compile. The\nmessage now says the cast is not needed only where the value goes straight to a destination of the\ncast's type: a variable or property with that declared type, a simple assignment, or the return of a\nmethod of that type. Elsewhere it says to put the value in a variable of that type in place of the\ncast. A cast from dynamic no longer says it is not needed at all: the cast runs an explicit\nconversion when the code runs and the code without it an implicit one, so a long in a dynamic\nconverts to int with the cast and throws without it. The rule still reports every cast.\n\nFixed: MC0002 gave the advice for a reference cast to a conversion that the user wrote between two\nclasses, such as (string)element for an XElement, or a cast to a class with an explicit operator. It\nsaid to match the type with a pattern, and in a foreach or a query to filter with OfType. A pattern\nnever matches there, and OfType gives no element, so the advice changed what the code does. Such a\nconversion now gets the advice to call a method that converts the value, as a conversion to or from\na struct already did. A cast from a nullable value to its value, such as (int)maybe for an int?, got\nthe advice to keep the value in a type of the right size. It now says to match the value with a\npattern, or to give it a default with ??, and a foreach over nullable values says the same for each\nelement. The message also said that a cast into a discard is not needed when the value has no type,\nas in _ = (string?)null, where _ = null does not compile. It now says to put the value in a variable\nof that type. The rule reports the same casts, and only these message texts changed.\n\nChanged: MC0002 now also reports a foreach, and a range variable of a query, with a type that each\nelement converts to explicitly: foreach (string text in objects) over an IEnumerable<object>,\nforeach (int number in longs) over an IEnumerable<long>, and from string text in objects, which\ncalls Cast<string>(). The compiler makes those conversions with no cast in the source, and they fail\nor lose data as a cast does. The report marks the type of the variable. A loop with var, or with a\ntype that the elements convert to implicitly, gives no report. A query over a type with more than\none IEnumerable<T> converts each element from object, because Cast reads such a sequence through\nthe IEnumerable that is not generic, so from byte number in both is reported and\nfrom object value in both is not. Because the rule now reports more, a build with -warnaserror can\nfail where it passed with 0.1.2.\n\nChanged: MC0002 now also reports a compound assignment that converts its result explicitly, with no\ncast in the source. On a byte, an sbyte, a short, a ushort, or a char, and on the nullable form of\neach, an operator such as + calculates an int, so count += 100 on a byte runs as\ncount = (byte)(count + 100), and a byte of 200 becomes 44 with no error. That holds for each\ncompound operator, also |= and <<=. The report marks the operator, and the message says to keep the\nvalue in a type of the right size, or to write the assignment in full and convert the result in one\nplace with a name. A compound assignment on an int or a larger number, a string, an enum, a\ndelegate, or an event gives no report, and neither does one with an operator that the user wrote,\nnor ++ and --. A compound assignment with a dynamic value gives no report, because the conversion\nthat it makes is chosen when the code runs. A build with -warnaserror can now fail on such an\nassignment where it passed with 0.1.2: bit operations on bytes and shorts are where to look first.\n\nNew: code fixes for MC0001 and MC0003, in a second assembly, MorseCode.Analyzers.CodeFixes, beside\nthe analyzer under analyzers/dotnet/cs. An editor loads it, and the compiler does not, because a\ncode fix needs the Roslyn workspaces. For MC0001, the fix puts the arguments in the order of the\nparameters, and each position of the list keeps its line. C# evaluates arguments in the order of the\nsource, thus a new order can change what runs first. Where it cannot, because no argument has an\neffect, or one has and each other argument is a constant, the title of the fix says only that it\nputs the arguments in order. In each other case, the title says that it changes the order in which\nthey run, and the fix has a different equivalence key, so a fix of all reports with the first key\nnever moves an effect. The fix is not offered when one argument declares a variable that a different\nargument names, or writes one, as count = 5, count++, and out count do, because the new order can\nput the read first, and the code then does not compile when the variable has no value before the\ncall. A write to a field of a struct local or a struct parameter, such as point.X = 5, counts as a\nwrite to point, also through a field that is itself a struct, because the compiler tracks each field\nof such a variable. For MC0003, the fix writes in before the type, or scoped in on a parameter of a\nref struct. It first compiles each part of the type with the change, and is offered only when that\nadds no error, so it is not offered for a parameter that a member captures, that a lambda uses, or\nthat code writes. It does not change a ref, out, or ref readonly parameter. Where code in a\ndifferent assembly can call the constructor, because it and each type around it are public or\nprotected, the title says that the fix changes the public signature of the constructor, and the fix\nhas a different equivalence key. A fix of all reports with the first key never changes such a\nconstructor, and one with the second key changes only those. Each fix has a fix of all reports for a\ndocument, a project, and a solution.\n\nThe MC0003 page now says what in changes for callers, which neither the rule nor its fix can check.\nIn changes the signature of the constructor, so a caller in a different assembly that is not built\nagain fails with MissingMethodException, a dynamic argument fails with RuntimeBinderException, and\nSystem.Text.Json refuses to deserialize through the constructor. For a public constructor of a\npublished package, the change that the rule asks for is thus a binary breaking change.\n\nIn the MC0001 fix, each argument takes its comments with it while each position keeps its line. A\n// comment ends up after the comma of the new position of its argument, so a list with one argument\nand one // comment on each line keeps each comment beside its argument. The fix is not offered where\na directive such as #if is between the arguments, or where a // comment would have something after\nit on its line: a closing parenthesis, a different argument, or a second // comment. For its title,\nan explicit cast that can throw, such as an unbox, counts as an effect. So does a delegate from a\nmethod of an instance that can be null, also when it is written with new or a cast, because it\nthrows ArgumentException where a field read would throw NullReferenceException. A delegate from a\nstatic method, from this, or from a value does not count, also as a method group.\n\nNew: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. The\npackage has a readme, and its metadata gives the URL of the repository.\n\nChanged: the release notes in the package are the notes of this version only, and they end with a\nlink to the file that has the notes of each earlier version. Before, the package carried the notes\nof every version.\n\nEarlier versions: https://github.com/MorseCode-Software/MorseCode.Toolkit/blob/main/src/MorseCode.Analyzers/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json#repository",
+    "commit": "4e173ec4e961e90169333d221748e7d348ff9932",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/MorseCode.Toolkit"
+  },
+  "title": "MorseCode.Analyzers",
+  "verbatimVersion": "0.1.3",
+  "version": "0.1.3",
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json#MorseCode.Analyzers.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 5070,
+      "fullName": "MorseCode.Analyzers.nuspec",
+      "length": 13629,
+      "name": "MorseCode.Analyzers.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json#MorseCode.png",
+      "@type": "PackageEntry",
+      "compressedLength": 3912,
+      "fullName": "MorseCode.png",
+      "length": 5497,
+      "name": "MorseCode.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 651,
+      "fullName": "README.md",
+      "length": 1428,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json#analyzers/dotnet/cs/MorseCode.Analyzers.CodeFixes.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 27836,
+      "fullName": "analyzers/dotnet/cs/MorseCode.Analyzers.CodeFixes.dll",
+      "length": 50176,
+      "name": "MorseCode.Analyzers.CodeFixes.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json#analyzers/dotnet/cs/MorseCode.Analyzers.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 23034,
+      "fullName": "analyzers/dotnet/cs/MorseCode.Analyzers.dll",
+      "length": 42496,
+      "name": "MorseCode.Analyzers.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.04.31.24/morsecode.analyzers.0.1.3.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12992,
+      "fullName": ".signature.p7s",
+      "length": 12992,
+      "name": ".signature.p7s"
+    }
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

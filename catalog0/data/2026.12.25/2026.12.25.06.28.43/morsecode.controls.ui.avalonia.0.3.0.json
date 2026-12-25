@@ -1,0 +1,384 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "MorseCode Software LLC",
+  "catalog:commitId": "7281ea5e-e939-45e5-8aa3-84960939f09e",
+  "catalog:commitTimeStamp": "2026-12-25T06:28:43.2398372Z",
+  "created": "2026-12-25T06:25:45.107Z",
+  "description": "Avalonia controls and converters for views that bind to view models written in a functional reactive style on SodaFlow.",
+  "iconFile": "MorseCode.png",
+  "id": "MorseCode.Controls.UI.Avalonia",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-25T06:28:26.373Z",
+  "licenseExpression": "BSD-3-Clause",
+  "licenseUrl": "https://licenses.nuget.org/BSD-3-Clause",
+  "listed": true,
+  "packageHash": "XNr3AhZwBdcAhredThLUq9EFspKDugVd5v7aNnJAASMFldOWSfQ4GTFgTA2H+zQXf9P03b79VEeGbpiiTaudjg==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 332269,
+  "projectUrl": "https://github.com/MorseCode-Software/MorseCode.Toolkit",
+  "published": "2026-12-25T06:25:45.107Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "0.3.0\n\nBreaking: this package was MorseCode.Avalonia.Controls up to 0.2.1. Its package id, its assembly,\nand its namespace are now MorseCode.Controls.UI.Avalonia. Controls is what the package is for, UI\nis the layer, and Avalonia is one UI framework of that layer, so a package for another framework\ncan sit beside this one. To move from 0.2.x: reference this package in place of the old one,\nchange each using of MorseCode.Avalonia.Controls in a view to MorseCode.Controls.UI.Avalonia, and\nchange the XAML namespace to\nclr-namespace:MorseCode.Controls.UI.Avalonia;assembly=MorseCode.Controls.UI.Avalonia. The old\npackage id stays on nuget.org at 0.2.1. The notes of the versions before 0.3.0 are those of the\nold package, and they name it as it was.\n\nBreaking: what a view model uses is now in a second package, MorseCode.Controls.ViewModels, which\nhas no dependency on a UI framework. That is IVirtualItemsSource, VirtualRows, ReportedRange,\nItemRange, ScrollRequest, CreateVirtualItemsSource, and CreateVirtualItemsSourceByKey, in the\nnamespace MorseCode.Controls.ViewModels. This package depends on that one, so a project of views\ngets both. A project of view models references that one alone, and gets no Avalonia. Before, a view\nmodel that named VirtualRows or ItemRange had to reference this package. The notes of\nMorseCode.Controls.ViewModels 0.3.0 say what is new in the methods that build a source. The\nparagraphs below say what changed in the control, and in the values that it reads and writes.\n\nBreaking: VirtualizingItemsControl is now bound through one property, Source, and the\npublic properties TotalCount, Rows, VisibleRange, and ScrollRequest are gone. The type of\nSource is the new interface IVirtualItemsSource. It holds two SodaFlow bindable values, Rows and\nScrollRequest, and two bindable actions, RangeReported and ScrollHandled. The control attaches to\nall of them when Source is set, so none of them can be left unbound. The two pairs, range with rows\nand request with report, are made together.\n\nThe control reports through the two actions and writes no value. No member of\nIVirtualItemsSource is an IOneWayToSourceBindableValue, a type that SodaFlow.Bindable.ObjectModel\n5.0.0 no longer has. An action also does nothing once its view model is\ndisposed, so a view that outlives its view model can go on reporting. A two-way value would throw\nObjectDisposedException there.\n\nBreaking: VirtualRows now carries the count of the whole list in TotalCount, next to Offset and\nItems, and there is no separate count. A change of the count and the rows reaches the control as\none value, so the control applies both in one update and never shows a count with the rows of a\ndifferent instant. Before, the two arrived one after the other, and the list was updated twice.\n\nThe scroll protocol is also new. The control no longer writes none to ScrollRequest. A request is\nnow a ScrollRequest: the position, a number that goes up at each request, and an attempt that goes\nup when the source refuses the report of a request. The control runs\nScrollHandled with the request that it handled, and the view model clears a request only if it is\nstill that one. A request that the view model made while the report was on its way was cleared\nwith the old one before. The control also reports each request once and does not scroll for it\nafter that, so a change of the count before the view model clears the request does not scroll\nagain. Because of the number, a second request for a position is a different value. The control\nscrolls for it also when it never saw the request go to none between the two, which happens when\nthe second request comes before the binding thread delivered the clear of the first.\n\nThe control follows its source only while it is in a visual tree. When it leaves the tree, it\nremoves its handlers from the values of the source, so a view model that outlives its view does\nnot keep the view alive. When it returns, it reads the source again. A control that is not in a\ntree reads the source once when Source is set and does not follow it after that.\n\nA container that Avalonia recycles after a reset or a removal no longer builds its row template\nfor no content. The base clears the content of a container before its template, and the\nContentPresenter of Avalonia 12 builds an explicit template also when the content is null. The\ncontrol now clears the template first.\n\nFixed: a scroll request down the list could leave its row below the screen and still be reported\nas handled. A position with no row shows a placeholder, and the control scrolled once, to that\nplaceholder, and ran ScrollHandled. Rows that are higher than the placeholder then pushed the\nposition off the screen, and nothing scrolled again. This happened with no PlaceholderTemplate and\nany row higher than a line of text. The control now runs ScrollHandled when the row of the position\nis on screen: it scrolls again after the row has arrived and been laid out, and reports the request\nonce, then. While a request waits for its row, the control does not scroll, unless the position\nleaves the screen. A scroll by the user, or a call of ScrollIntoView, ends that wait: the control\ndoes not scroll back and does not report the request, which stays in the source until the view\nmodel clears it or makes a new one. A request for a position that already has its row is also\nreported only when that row is on screen after the scroll. If it is not, the control scrolls again\nafter the next layout. A panel that cannot show the position gets three scrolls, and the control then\nreports the request. A control of your own that reads an IVirtualItemsSource must wait for the row\ntoo, and the remarks of IVirtualItemsSource.ScrollRequest now say so.\n\nFixed: a scroll request for a position that already had its row could be reported as handled while\nthat row was partly above the screen. When the count dropped while the list was far down, so that\nthe list went to its end, Avalonia's VirtualizingStackPanel laid out the end from the last position\nback. Rows higher than its estimate then put the first row it showed, and every position before\nthat row, before the start of the list, where no scroll reaches. With no PlaceholderTemplate, a\nrequest for position 6 of 14 was reported with that row 7 pixels above the screen for rows of 40,\nand 52 pixels for rows of 90. The control now checks, after it scrolls, whether the panel put the\nrow before its start. If it did, the control has the panel lay out again from the first position,\nscrolls again after that layout, and reports the request only then. ScrollIntoView of the control\nleft the row in the same place, and it now scrolls again after that layout in the same way.\nVirtualizingRowPanel, the default panel, puts each row at the sum of the heights before it and never\nputs a row before its start.\n\nNew: ScrollIntoView(int) on VirtualizingItemsControl, which scrolls again when the row of the\nposition arrives, as the control does for a request. A call before the first layout, or while the\nlist is hidden, scrolls when the list shows. It hides the method of ItemsControl, which is not\nvirtual, so a call through a variable of the type ItemsControl still scrolls once only, and does\nnothing while the list cannot scroll. A call on a thread other than the UI thread throws an\nInvalidOperationException.\n\nFixed: a list that was scrolled to its end did not stay there when the placeholders at the end\nbecame rows of another height. With no PlaceholderTemplate and rows of 40, moving the thumb to the\nbottom of a list of 1,000 stopped 120 short of the end, and the last rows had no container. The\ncontrol now scrolls to the last position once, after those rows are laid out. It does so only when\nthe last scroll of the user put the list at its end, and the list is still at its end as the rows\narrive. A list that the user stopped short of the end is not moved, even with a panel that moves\nthe offset to the end while it lays out placeholders lower than the rows. Neither is a list that a\nScrollViewer around the control scrolls. A scroll away after that stays.\n\nFixed: a scroll request made while the list was hidden was reported as handled, and the list\nnever scrolled. The control checked only that it was loaded and had a panel. The panel of Avalonia\ndoes nothing in ScrollIntoView while it is not effectively visible, so the control reported a\nscroll that never happened and the view model cleared the request. A list in a collapsed Expander,\nor under a panel bound to IsVisible, lost its request this way. A list hidden from the start had a\nsecond gap: it had no panel at its Loaded event, and nothing asked for the scroll again once it\nshowed, so its request waited for good and the list stayed at the top. The control now scrolls only\nwhile the list and every parent are visible. After each layout, it asks again for a request that\nwaits and can now apply, which is how it finds that the list has shown or that its panel exists.\nAvalonia 12.1.3 has no public event for a change of IsEffectivelyVisible.\n\nFixed: a change of a row on screen could make the control and the view model exchange ranges and\nrows without end. The panel of Avalonia recycles the container of a replaced item at once and makes\nit again at the next layout. The control measured between the two, found fewer containers, and\nreported a smaller range. The view model dropped the rows outside it, the layout showed\nplaceholders for them, and the control asked for the rows again. With Buffer at 0, a scroll by\nthree rows, a removal on screen, or an addition at an end on screen never settled, because the\ndispatcher always had a report to run. With the default Buffer of 10, a removal on screen brought\nthe rows three times. The control now reads the first and the last position from its panel,\nVirtualizingRowPanel or VirtualizingStackPanel, each of which keeps the place of a recycled\ncontainer. With another panel in ItemsPanel, the control waits for the layout of the panel before\nit reads the containers.\n\nThe control now finds the range that shows without a list. With the default panel, it reads two\nnumbers from the panel. With another panel, it makes one pass over the realized containers. With\nten containers, one report took between about 0.15 and 0.45 microseconds and 24 bytes with the\ndefault panel, and about 1.5 microseconds and 96 bytes with the pass. It took about 4.1\nmicroseconds and 392 bytes before. All were measured through reflection in a headless test.\n\nAn update of the rows after a jump no longer takes time in proportion to the distance of the jump.\nThe control compared the old and the new item at every position from the first of the old and new\nrows to the last. After a jump, that is every position between the two, and each of those holds\nthe placeholder before and after. The control now compares only the positions of the old rows and\nof the new rows. With 30 old rows and 30 new rows, one update took about 1.2 to 1.6 milliseconds\nwhen they were 450,000 positions apart, and about 17 to 19 milliseconds at 9,000,000 apart. It now\ntakes about 4 microseconds at any distance, and it finds the same changed positions.\n\nFixed: DisplayMemberBinding was ignored, and each row showed the ToString of its object. The base\nsets its template for the binding on a container only where no template is set, and the control\nthen set the template of the container to ItemTemplate, which is null with DisplayMemberBinding.\nThe base keeps its template private, and the control sets the template of a container again when a\nplaceholder and a row change places, so keeping the base's template would have fixed only the first\nscreen. The control now makes its own template for the binding, a TextBlock whose text the binding\ngives, as the base's template is, and uses it wherever it uses ItemTemplate. The binding is the only\nstate of that view, so the template reuses its view, and display-member rows take part in the\nkeeping of row views. A new DisplayMemberBinding gives a new template.\n\nFixed: after a jump, an edit could send the list to a different part and back, and a view model\nthat makes new row objects never settled. The list raised a Replace for each position whose item\nchanged, and the panel of Avalonia then built each of those containers again. A panel with no\ncontainer left on screen estimates its position from an average height. When the rows and the\nplaceholders differ in height, that estimate is a different part of the list. With rows of 40 and\nplaceholders of 20, a removal above the rows on screen took four layouts and four values of the\nrows, and two of the layouts showed only placeholders. A view model on the overload for its own\nrows that made a new row object for each position got a different range after each answer, without\nend. The control now keeps the container of each position and gives it the new row. The same\nremoval takes one layout and one value, and the view model with new row objects settles. A jump\nalso stays at the position that agrees with the scroll bar, where before it went on to a\ndifferent position.\n\nChanged: because the container stays, a row template that reuses its view gets the new row only\nas the data context of that view. Each XAML DataTemplate reuses its view, and a FuncDataTemplate\ndoes so with supportsRecycling: true. Such a view must read its values through bindings. A view\nthat sets its values when the template builds it shows the row from before, with no error. A\nFuncDataTemplate with the default supportsRecycling: false builds a view for each row and is not\naffected. The focus stays in its container, at the position, where before it left the list.\nContainerPrepared is raised when Avalonia makes a container for a position, and no longer when\nthe row of a position changes. An item that is a Control, and a container that is not a\nContentPresenter or a ContentControl, are replaced through the panel as before. A change of more\nthan 512 rows is no longer a reset, as it was in 0.2.1. Only a change of the count by more than 512\npositions is one, as the next paragraph says.\n\nChanged: a change of the count by more than 512 positions now raises one reset of the list, where\n0.2.1 raised an add or remove event that held one item for each position. In 0.2.1, a change of 0\nto 500,000 positions took about 9 ms and allocated about 8 MB. A change of 512 positions or fewer\nraises the same add or remove event as in 0.2.1.\n\nChanged: the control no longer forces a layout pass each time it reports, as 0.2.1 did each time it\nreported VisibleRange. The reported ranges do not change because of that. Neither this change nor\nthe reset changes a type or a member.\n\nChanged: the documentation of VirtualRows now says that Items must not change after it is handed\nover. The documentation page now says that the control uses the style of ListBox, and what happens\nto a scroll request that is beyond the count when the count grows later.\n\nFixed: rows of different heights could make the control and the view model exchange ranges and\nrows without end. When rows arrived on screen in place of placeholders of another height, Avalonia\nmeasured the changed containers before their panel. The VirtualizingStackPanel then dropped the\nplace of its first container and estimated the first position from an average height, which, with\nrows of different heights, was a different part of the list each time. The control reported that\npart, the rows went there, and the cycle repeated. With rows 20 to 92 high and no\nPlaceholderTemplate, a scroll request for position 300 of 1,000 and a move of the thumb to the\nmiddle never settled, and a move of the thumb to 30 percent ended at position 91 where the\nplaceholders had shown 137 to 149. A row template that builds a view for each row and one that\nreuses its view were both affected. The default ItemsPanel is now VirtualizingRowPanel, described\nbelow, which puts each row at the sum of the heights of the rows before it. A row that arrives in\nplace of a placeholder keeps its place, and the list does not move. A list that sets\nVirtualizingStackPanel in ItemsPanel keeps the behavior of that panel.\n\nNew: VirtualizingRowPanel, the default ItemsPanel of VirtualizingItemsControl. It keeps the height\nof each row that it has measured, and counts a row that it has not measured at the average height.\nEach row sits at the sum of the heights of the rows before it. When a row above the screen changes\nheight, the offset moves by the same amount, so the rows on screen stay where they are. A\nplaceholder counts at the average height of the rows, not at its own height, so placeholders no\nlonger make the scroll area shorter or longer. Until the first row arrives, the placeholders give\nthe average, so a placeholder should still be about as high as a row. Set Orientation to\nHorizontal for a list from left to right. The panel implements IScrollSnapPointsInfo, as\nVirtualizingStackPanel does: it gives the scroll viewer an irregular snap point for every row, at\nits start, center, or end as the alignment says, from the same sums that place the rows. Set\nScrollViewer.VerticalSnapPointsType, or HorizontalSnapPointsType for a list from left to right, on\nthe control. A row the panel has not shown yet counts at the average height, so a snap to such a\nrow can stop a little off its edge, and it stays there when the row shows.\nIn a parent that does not limit the height of the list, such as a StackPanel or a ScrollViewer around\nthe control, the list is as high as its rows only up to the height of the window, and then scrolls by\nitself. Before, it was as high as all of its rows, and only a ScrollViewer around it could scroll\nthem. Give a list of many rows a limited height. Give a row whose content loads later, such as a\npicture, a height from the start too: a scroll to rows that have no height yet can go back.\nAnother virtualizing panel in ItemsPanel still works.\nWith VirtualizingStackPanel, rows of different heights can move the rows on screen when they\narrive, and a placeholder must be about as high as a row. The Bounds of a container in\nVirtualizingRowPanel is relative to the screen, not to the start of the list as in\nVirtualizingStackPanel: to find where a row sits in the list, add the scroll offset.\n\nFixed: a row that is itself a ContentControl, such as a Button or a UserControl, lost its own\ncontent. Such an item is its own container, and the control set the row template as the\nContentTemplate of that container, as it does for a container it makes. The presenter of the row\nthen built a row view in place of what the row held: a Button with the content OK showed a row\nview, and a UserControl showed a row view in place of its XAML. A ContentTemplate that the row set\nfor itself was replaced the same way. The control now leaves an item that is its own container as\nit is, as the base ItemsControl does.\n\nBreaking: the Buffer property is gone. The control now decides how far ahead of the screen it asks\nfor rows: one screen of positions on each side, and never fewer than 10. A scroll shows no\nplaceholder when its step is no longer than the positions on one side, so a fixed number was right\nfor one window size only. With 20 rows on screen and Buffer at 10, every step of one screen showed\nplaceholders. Remove Buffer from your XAML.\n\nBreaking: the control reports a ReportedRange through the action RangeReported of its Source,\nwhere 0.2.1 wrote an ItemRange to its own property VisibleRange. A ReportedRange holds two ranges\nfrom the same instant. Visible is the positions on screen, where a row that is only partly on\nscreen counts, so a view model can now tell what the user sees. Constructed is the positions that\nthe control wants rows for. Both stay inside the list. A view model with its own rows builds them\nfor Constructed. The Ahead of a ReportedRange is the number of positions past the end of the list\nthat the control also wants rows for, and a view model with its own rows can also build rows for\nthose of them that its count covers, as the source of a collection does, so that a row added at the\nend arrives together with the new count. Such a view model gets the reports from a StreamSink of\nReportedRange that it passes to CreateVirtualItemsSource, which the notes of\nMorseCode.Controls.ViewModels describe.\n\nA row that is added at an end of the list that is on screen no longer shows as a placeholder first.\nA source made from a collection slices past the end of the list by the positions that the control\nwants there, so the row arrives together with the new count. That includes the first row of an\nempty list, and a list that is read at its end while rows arrive, such as a log. For a view model\nwith its own rows, the control now reports as soon as it sees a new count, where it waited for a\ncontainer before. With the default panel the row then arrives before the next layout.\n\nNew: ReportedRange has FirstVisibilityAmount and LastVisibilityAmount, which say how much of the\nfirst and of the last visible row is on screen, from 0.0 for none of it to 1.0 for all of it. Every\nrow between those two is fully on screen, because the rows sit in one line along the scroll\ndirection. An amount is measured along that direction, against the part of the list that nothing\nabove it clips. The control reports at every step of a scroll for that, where it reported once for\neach row before. A source made from a collection sends no rows for a report that leaves Constructed\nas it was. A view model with its own rows should calm Constructed before it builds rows from it.\nMeasured with no screen, a scroll step that brings no new row takes about 0.07 milliseconds and\n4 KB more than before, and a step that brings a row takes the same time as before.\n\nThe package now depends on MorseCode.Controls.ViewModels 0.3.0 and on\nSodaFlow.Bindable.ObjectModel, next to Avalonia and SodaFlow.Functional. To move from 0.2.x: build\nthe source in the view model with CreateVirtualItemsSource, expose it as an IVirtualItemsSource,\nand replace the bindings in the view with Source=\"{Binding Source}\".\n\nFixed: with no PlaceholderTemplate, a placeholder showed the name of an internal type,\nMorseCode.Controls.UI.Avalonia.RowPlaceholder. It is now an empty line of text, as high as before\nand as wide as its font size. The width is for a list from left to right, where a placeholder with\nno width would never fill the panel, and Avalonia would make a container for every position.\nA PlaceholderTemplate that is set or changed while placeholders are on screen now reaches them.\nBefore, they kept the old look until Avalonia used their containers for other positions.\n\nFixed: ComboBox wrote null to the view model before the new selected item when a list and a selected\nitem arrived together and the new list did not have the old item, as when a form loads another record.\nThe view model took the null as a choice of the user. The control now has a SelectedItem property of\nits own, which changes one time, after the two are applied, so the binding writes nothing back for the\nsteps between them. It is no longer the same property as SelectedItem of Avalonia's ComboBox: a\nlistener or a style that needs the one change names\nMorseCode.Controls.UI.Avalonia.ComboBox.SelectedItemProperty, and the property of Avalonia still\nchanges for each step. SelectionChanged is now raised before the binding writes back a selection that\nthe new list lost, where it was raised after.\n\nFixed: ComboBox could select an item that it had shown with an earlier list, and write it to the view\nmodel, when a new list had that item again and the view model had no selected item.\n\nFixed: ComboBox had no style and no size in a layout that ran before the dispatcher did its next work,\nwhich is so for the first layout of a window and for a template that a layout builds. A dialog with\nSizeToContent and CenterOwner whose content came from a data template opened with no size, and then\nstayed off the center of its owner. A list made containers for more rows than fit on the screen, one\nfor each item when the combo box was all of the row. The combo box now has its style, its values, and\nits size in that layout.\n\nFixed: ComboBox lost the value of a view model that was bound to SelectedValue. When the view opened,\nnothing was selected and the binding wrote null. A later list that still had the item wrote null too.\nA combo box that binds SelectedValue now behaves as the one of Avalonia, and applies each change when\nit arrives. The control applies the list together with SelectedItem only.\n\nNew: RunOnDispatcher, an extension method of the Stream and the Cell of SodaFlow. It listens to the\nstream or the cell, and runs the handler on the IDispatcher that the caller gives, such as\nDispatcher.UIThread. The handler runs after the transaction, in the sequence of the transactions, so\nit can use a control and it can send to a sink. An exception in the handler raises\nDispatcher.UnhandledException. For this method, the package now depends on SodaFlow\n[6.1.1, 7.0.0-0.0) directly.\n\nChanged: the dependencies on SodaFlow packages now have a ceiling at their next major version, as\nthe dependencies between the packages of this repository already did: SodaFlow.Bindable.ObjectModel\n[5.1.1, 6.0.0-0.0) and SodaFlow.Functional [4.1.1, 5.0.0-0.0). Before, the one on\nSodaFlow.Functional was a floor only. The dependency on Avalonia is still a floor on net10.0. On each\nearlier target, its range ends before Avalonia 12. A project that asks for a SodaFlow major past the\nceiling now gets NuGet warning NU1608 at restore, where before it got nothing and could fail at run\ntime. A SodaFlow major therefore needs a release of this package, even when nothing here changes.\n\nBreaking: the package uses Avalonia 12 on net10.0 and later only. Each earlier target uses Avalonia\n11.3.24 or later, below 12. Avalonia 12 has no support for iOS or Android below net10.0. Thus, an app\nfor a phone on net8.0-ios or net9.0-ios needs Avalonia 11. A project that uses Avalonia 12 on net8.0 or\nnet9.0, which 0.2.1 supported, must move to net10.0. If it does not, the controls throw at run time, for\nexample a TypeLoadException. The restore gives the warning NU1608 for a reference to Avalonia 12. It\ngives the error NU1107 when Avalonia 12 comes with another package, such as Avalonia.Desktop 12. The text\nof that error advises a reference to Avalonia 12. Do not add one, because the controls then throw. Use\nversion 11 of the other package.\n\nA library of views that an app on net10.0 uses needs a net10.0 build of its own. Without one, its views\nare compiled for Avalonia 11, and the app has Avalonia 12. The views can then throw, for example a\nTypeLoadException or a MissingMethodException, with no warning from the restore or the build.\n\nNew: the package has builds for net472, net6.0, and netstandard2.0, next to net8.0 and net10.0. The\ncontrols and the converters are the same in each build.\n\nChanged: the range of each dependency, apart from Avalonia on net10.0, ends before the prereleases of the\nnext breaking version, as in MorseCode.Controls.ViewModels [0.3.0, 0.4.0-0.0). NuGet sorts a prerelease\nsuch as 0.4.0-rc.1 before 0.4.0, so a range that ends at 0.4.0 lets a restore take that prerelease\nwith no warning. Such a restore gives NU1608, as a restore of 0.4.0 itself does. The bound is a\nSemVer 2.0.0 version, thus the package needs NuGet 4.3.0 or later.\n\nNew: the net8.0 and net10.0 builds are marked as compatible with trimming and native AOT. The build\nof the package runs the trim, AOT, and single-file analyzers on them and fails on a report, so code\nthat needs reflection cannot be released by mistake. The assembly carries the metadata IsTrimmable\nand IsAotCompatible, so an app that trims only the assemblies so marked, with TrimMode partial, now\ntrims this one too. A native AOT publish that roots the assembly reports nothing in its code or in\nAvalonia. That publish ran when the control and the methods that build a source were one\nassembly. SodaFlow.Core 6, which this package depends on, has the same mark on its net8.0 build.\nWith it, a trimmed publish that roots this assembly, MorseCode.Controls.ViewModels, and\nMorseCode.Mvvm reports no warning, where SodaFlow.Core 5 reported IL2091.\n\nNew: the control keeps the view of a row that leaves the screen, and gives it to the next row that\ncomes on the screen. Thus, a scroll builds no row view. Avalonia uses the container of such a row\nagain, but it removes the view, and the presenter asks the row template for a new one when it\njoins the tree again. When the control itself leaves the visual tree and joins it again, each\npresenter keeps the view that it shows. Thus, the return builds no row view, where it built each\nrow view again before. The control keeps a view only for a row template that uses its view again:\neach XAML DataTemplate, and a FuncDataTemplate with supportsRecycling true. It keeps only a view that\nthe row template built. An item that the row template does not match, such as an item of another\ntype with a typed template, is shown by a template that Avalonia finds, and that view goes to no\nother row. A kept view gets its\nnext row as its data context, and it keeps each state that is not bound, as a view does when its\nrow changes in place. The new property RecyclesRowViews, true by default, stops this for a row view\nwith such state. Measured with no screen on .NET 10, with XAML row templates: one row that comes on\nthe screen allocates 124 KB where it allocated 199 KB, for a row view of 12 visuals, and 311 KB\nwhere it allocated 643 KB, for one of 43. A scroll of 100 px for each step with the row of 12\nvisuals had 8 to 31 steps of 600 that took more than 8.33 ms, where it had 53 to 107. The view\nstill leaves the tree and joins it again, and that is the larger part of what remains.\n\nNew: each assembly in the package carries its PDB, with Source Link to the commit on GitHub. A\ndebugger can step into the source with no symbol server, and a stack trace on .NET shows line\nnumbers. The package has a readme, and its metadata gives the URL of the repository.\n\nChanged: the release notes in the package are the notes of this version only, and they end with a\nlink to the file that has the notes of each earlier version. Before, the package carried the notes\nof every version.\n\nEarlier versions: https://github.com/MorseCode-Software/MorseCode.Toolkit/blob/main/src/MorseCode.Controls.UI.Avalonia/PackageReleaseNotes.md",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#repository",
+    "commit": "4e173ec4e961e90169333d221748e7d348ff9932",
+    "type": "git",
+    "url": "https://github.com/MorseCode-Software/MorseCode.Toolkit"
+  },
+  "title": "MorseCode.Controls.UI.Avalonia",
+  "verbatimVersion": "0.3.0",
+  "version": "0.3.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net10.0/morsecode.controls.viewmodels",
+          "@type": "PackageDependency",
+          "id": "MorseCode.Controls.ViewModels",
+          "range": "[0.3.0, 0.4.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net10.0/avalonia",
+          "@type": "PackageDependency",
+          "id": "Avalonia",
+          "range": "[12.1.3, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net10.0/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.1.1, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net10.0/sodaflow.bindable.objectmodel",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Bindable.ObjectModel",
+          "range": "[5.1.1, 6.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net10.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.1, 5.0.0-0.0)"
+        }
+      ],
+      "targetFramework": "net10.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netframework4.7.2",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netframework4.7.2/morsecode.controls.viewmodels",
+          "@type": "PackageDependency",
+          "id": "MorseCode.Controls.ViewModels",
+          "range": "[0.3.0, 0.4.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netframework4.7.2/avalonia",
+          "@type": "PackageDependency",
+          "id": "Avalonia",
+          "range": "[11.3.24, 12.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netframework4.7.2/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.1.1, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netframework4.7.2/sodaflow.bindable.objectmodel",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Bindable.ObjectModel",
+          "range": "[5.1.1, 6.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netframework4.7.2/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.1, 5.0.0-0.0)"
+        }
+      ],
+      "targetFramework": ".NETFramework4.7.2"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net6.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net6.0/morsecode.controls.viewmodels",
+          "@type": "PackageDependency",
+          "id": "MorseCode.Controls.ViewModels",
+          "range": "[0.3.0, 0.4.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net6.0/avalonia",
+          "@type": "PackageDependency",
+          "id": "Avalonia",
+          "range": "[11.3.24, 12.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net6.0/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.1.1, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net6.0/sodaflow.bindable.objectmodel",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Bindable.ObjectModel",
+          "range": "[5.1.1, 6.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net6.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.1, 5.0.0-0.0)"
+        }
+      ],
+      "targetFramework": "net6.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net8.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net8.0/morsecode.controls.viewmodels",
+          "@type": "PackageDependency",
+          "id": "MorseCode.Controls.ViewModels",
+          "range": "[0.3.0, 0.4.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net8.0/avalonia",
+          "@type": "PackageDependency",
+          "id": "Avalonia",
+          "range": "[11.3.24, 12.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net8.0/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.1.1, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net8.0/sodaflow.bindable.objectmodel",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Bindable.ObjectModel",
+          "range": "[5.1.1, 6.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/net8.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.1, 5.0.0-0.0)"
+        }
+      ],
+      "targetFramework": "net8.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netstandard2.0/morsecode.controls.viewmodels",
+          "@type": "PackageDependency",
+          "id": "MorseCode.Controls.ViewModels",
+          "range": "[0.3.0, 0.4.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netstandard2.0/avalonia",
+          "@type": "PackageDependency",
+          "id": "Avalonia",
+          "range": "[11.3.24, 12.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netstandard2.0/sodaflow",
+          "@type": "PackageDependency",
+          "id": "SodaFlow",
+          "range": "[6.1.1, 7.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netstandard2.0/sodaflow.bindable.objectmodel",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Bindable.ObjectModel",
+          "range": "[5.1.1, 6.0.0-0.0)"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#dependencygroup/.netstandard2.0/sodaflow.functional",
+          "@type": "PackageDependency",
+          "id": "SodaFlow.Functional",
+          "range": "[4.1.1, 5.0.0-0.0)"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#MorseCode.Controls.UI.Avalonia.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 10860,
+      "fullName": "MorseCode.Controls.UI.Avalonia.nuspec",
+      "length": 34697,
+      "name": "MorseCode.Controls.UI.Avalonia.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#MorseCode.png",
+      "@type": "PackageEntry",
+      "compressedLength": 3912,
+      "fullName": "MorseCode.png",
+      "length": 5497,
+      "name": "MorseCode.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 682,
+      "fullName": "README.md",
+      "length": 1583,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net10.0/MorseCode.Controls.UI.Avalonia.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 53509,
+      "fullName": "lib/net10.0/MorseCode.Controls.UI.Avalonia.dll",
+      "length": 90112,
+      "name": "MorseCode.Controls.UI.Avalonia.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net10.0/MorseCode.Controls.UI.Avalonia.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 8204,
+      "fullName": "lib/net10.0/MorseCode.Controls.UI.Avalonia.xml",
+      "length": 55567,
+      "name": "MorseCode.Controls.UI.Avalonia.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net472/MorseCode.Controls.UI.Avalonia.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 47853,
+      "fullName": "lib/net472/MorseCode.Controls.UI.Avalonia.dll",
+      "length": 84480,
+      "name": "MorseCode.Controls.UI.Avalonia.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net472/MorseCode.Controls.UI.Avalonia.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 8194,
+      "fullName": "lib/net472/MorseCode.Controls.UI.Avalonia.xml",
+      "length": 55191,
+      "name": "MorseCode.Controls.UI.Avalonia.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net6.0/MorseCode.Controls.UI.Avalonia.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 53278,
+      "fullName": "lib/net6.0/MorseCode.Controls.UI.Avalonia.dll",
+      "length": 90112,
+      "name": "MorseCode.Controls.UI.Avalonia.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net6.0/MorseCode.Controls.UI.Avalonia.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 8194,
+      "fullName": "lib/net6.0/MorseCode.Controls.UI.Avalonia.xml",
+      "length": 55191,
+      "name": "MorseCode.Controls.UI.Avalonia.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net8.0/MorseCode.Controls.UI.Avalonia.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 53202,
+      "fullName": "lib/net8.0/MorseCode.Controls.UI.Avalonia.dll",
+      "length": 89600,
+      "name": "MorseCode.Controls.UI.Avalonia.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/net8.0/MorseCode.Controls.UI.Avalonia.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 8194,
+      "fullName": "lib/net8.0/MorseCode.Controls.UI.Avalonia.xml",
+      "length": 55191,
+      "name": "MorseCode.Controls.UI.Avalonia.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/netstandard2.0/MorseCode.Controls.UI.Avalonia.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 51489,
+      "fullName": "lib/netstandard2.0/MorseCode.Controls.UI.Avalonia.dll",
+      "length": 88064,
+      "name": "MorseCode.Controls.UI.Avalonia.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#lib/netstandard2.0/MorseCode.Controls.UI.Avalonia.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 8194,
+      "fullName": "lib/netstandard2.0/MorseCode.Controls.UI.Avalonia.xml",
+      "length": 55191,
+      "name": "MorseCode.Controls.UI.Avalonia.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.25.06.28.43/morsecode.controls.ui.avalonia.0.3.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12991,
+      "fullName": ".signature.p7s",
+      "length": 12991,
+      "name": ".signature.p7s"
+    }
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

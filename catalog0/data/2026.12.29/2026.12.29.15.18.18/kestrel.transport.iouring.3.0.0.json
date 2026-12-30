@@ -1,0 +1,169 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "reedz",
+  "catalog:commitId": "23590f2b-aa59-475a-b119-e3833db5ae6f",
+  "catalog:commitTimeStamp": "2026-12-29T15:18:18.7119049Z",
+  "copyright": "Copyright (c) 2026 reedz",
+  "created": "2026-12-29T15:06:15.433Z",
+  "description": "Production-oriented io_uring transport for ASP.NET Core Kestrel with multishot accept/receive, provided buffer rings, lifecycle-safe cancellation, multi-ring listeners, and SocketTransport fallback.",
+  "id": "Kestrel.Transport.IoUring",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-29T15:18:12.927Z",
+  "licenseExpression": "MIT",
+  "licenseUrl": "https://licenses.nuget.org/MIT",
+  "listed": true,
+  "packageHash": "pgkXz0la2GPjw0+YLCdes5FffoIIAgqSADkzwcG3wXtewmyHyg+7xZxuiuLpFCogDJHPGlX8uF7wzN2wIRW/EQ==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 223176,
+  "projectUrl": "https://github.com/reedz/Kestrel.Transport.IoUring",
+  "published": "2026-12-29T15:06:15.433Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "v3.0.0\nBreaking changes\n- .NET 10 and .NET 11 only; .NET 8 and .NET 9 are out of support.\n- Applications run on the ThreadPool by default, as with Kestrel's socket transport, so a request that blocks no longer holds up every\n  connection of its ring. UnsafeInlineScheduling = true restores the old behaviour.\n- ThreadCount defaults to 0: the number of rings follows the number of processors. Set it to 1 for a single ring with an exclusively\n  bound socket; EnableReusePort describes how several rings share the port.\n- Connections end the way they do with the socket transport. A reset by the peer or a failed receive ends the input with\n  an exception instead of a normal end of data, and an aborted connection is reset (RST) instead of closed (FIN), so that neither\n  side takes a truncated message for a complete one.\n- MaxConnections is unlimited by default, as with the socket transport.\n- LogPoolStatsInterval and IOURING_LOG_POOL_STATS_INTERVAL are gone; the meter Kestrel.Transport.IoUring replaces them.\n\nFixes\n- A response could be written into memory that already belonged to another connection when the peer closed its side while the\n  response was being written. All earlier versions are affected; upgrading is strongly recommended.\n- Reads that never finished after the application completed its output, or while it drained a large upload.\n- ConnectionClosed did not fire in some cases, and its callbacks could stall or deadlock the ring. They now run on the ThreadPool.\n- Connections still waiting to be accepted at shutdown were left open.\n- Without EnableDeferTaskRun, or before Linux 6.1, a busy ring could miss completions once its completion queue had overflowed, and\n  then use a whole processor without getting anywhere.\n- Linux before 6.15 can lose connections that a multishot accept takes; single-shot accepts are used there.\n- A log provider that throws no longer ends the process.\n- Data received for connections that are not reading is limited across the process, and so is the memory of the receive buffers.\n- Large responses at high load no longer stall for up to half a second: ThreadPool threads help a ring that has much to send.\n- Responses of more than 256 KB can be sent with fewer calls.\n- Where io_uring rings can be created but not used, as some seccomp profiles have it, the socket transport takes over.\n- SocketTransportOptions.CreateBoundListenSocket is honoured.\n- EnableSingleIssuer, EnableDeferTaskRun and EnableSqPoll work reliably, and are tested.\n- Connections provide IMemoryPoolFeature, IConnectionSocketFeature and the other features of the socket transport.\n\nv2.4.0 (not published separately)\n- UnbindAsync only stops accepting; Kestrel's graceful shutdown can drain live connections (previously every\n  connection was aborted). DisposeAsync force-aborts what the application has not disposed and waits for connection\n  finalization.\n- Disposal releases memory only after every io_uring request has completed (closing the ring is not a barrier for\n  the kernel); a ring that cannot be shown idle within 5 s is quarantined (kept alive) instead. Sockets the kernel\n  accepted during shutdown, or while the IO loop was failing, are always closed.\n- SINGLE_ISSUER rings are enabled by their IO thread (no more endless EEXIST retries); a failed fixed-file unregister\n  shuts the socket down and is retried.\n- MaxConnections is one limit shared by all rings; a full accept queue pauses accepting instead of aborting accepted\n  connections; multi-ring listeners refuse an explicit port that is already bound. EnableReusePort=false (new; the\n  default stays per-ring SO_REUSEPORT sockets) makes the rings share one exclusively bound socket that no other\n  process can join, at the cost of slower acceptance of connection bursts.\n- SocketTransportOptions NoDelay, Backlog, MaxReadBufferSize and MaxWriteBufferSize are honoured.\n- ConnectionClosed/RequestAborted fire promptly on peer EOF/reset; recv EOF no longer overtakes data queued behind\n  backpressure; slow uploads no longer abort at 1 MiB of queued receive data.\n- Receive retry after provided-buffer exhaustion is progress-driven, bounded and fair (fixes an ENOBUFS storm and\n  client timeouts at thousands of connections); BufferRingSize 0 (default) sizes itself from MaxConnections.\n- Send path gathers many pipe segments into one SENDMSG (about 2x static-file throughput).\n- Connection pipes use recycled pinned 4 KiB blocks (Kestrel's memory pool)\n  instead of the shared ArrayPool: a 118 KB static file is 9-25% faster and now ahead of the socket transport.\n- A dead IO loop no longer hangs UnbindAsync/DisposeAsync and stops accepting; a fatal ring error after unbind still\n  aborts connections; multi-ring UnbindAsync no longer throws for a cancelled token; the merged accept channel\n  completes when every ring has stopped.\n- Retry timers that fire early (coarse clock) re-arm instead of leaving an idle loop parked.\n- Multishot receive is used only on Linux 6.0+; kernels older than 5.10, or rings that fail an opcode probe, fall back to SocketTransport. The single-ring\n  listener no longer shares its port via SO_REUSEPORT; bind conflicts raise Kestrel's AddressInUseException.\n- RequireIoUring / IOURING_REQUIRE and IoUringTransportFactory.Bindings report what actually serves each bind.\n- Unique process-wide ConnectionId values; stale control requests cannot reach a reused slot (64-bit generations).\n\nv2.3.0\n- Fix default ring sizing so the transport binds with default options.\n- Drain final response buffers and close connection-churn sockets without fd leaks.\n- Make abort, send-pin, fixed-file, slot, and shutdown lifetimes IO-loop-owned.\n- Enforce multishot receive backpressure with cancellation and bounded buffering.\n- Retry SQ-full control/send operations and back off accept/ENOBUFS resource errors.\n- Fail safely on CQ overflow and isolate completion-dispatch failures.\n- Add endpoint metadata, port-zero, UDS fallback, and multi-listener correctness.\n- Add multi-target tests, CI, and reproducible epoll throughput/CPU/latency gates.",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#repository",
+    "commit": "6008de22eff4515288a31999e5475d93f37061de",
+    "type": "git",
+    "url": "https://github.com/reedz/Kestrel.Transport.IoUring"
+  },
+  "verbatimVersion": "3.0.0",
+  "version": "3.0.0",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#dependencygroup/net10.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net10.0"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#dependencygroup/net11.0",
+      "@type": "PackageDependencyGroup",
+      "targetFramework": "net11.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#Kestrel.Transport.IoUring.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 3367,
+      "fullName": "Kestrel.Transport.IoUring.nuspec",
+      "length": 7485,
+      "name": "Kestrel.Transport.IoUring.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#LICENSE",
+      "@type": "PackageEntry",
+      "compressedLength": 634,
+      "fullName": "LICENSE",
+      "length": 1062,
+      "name": "LICENSE"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 5084,
+      "fullName": "README.md",
+      "length": 12470,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#lib/net10.0/Kestrel.Transport.IoUring.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 77567,
+      "fullName": "lib/net10.0/Kestrel.Transport.IoUring.dll",
+      "length": 174592,
+      "name": "Kestrel.Transport.IoUring.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#lib/net10.0/Kestrel.Transport.IoUring.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 21734,
+      "fullName": "lib/net10.0/Kestrel.Transport.IoUring.xml",
+      "length": 106972,
+      "name": "Kestrel.Transport.IoUring.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#lib/net11.0/Kestrel.Transport.IoUring.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 77571,
+      "fullName": "lib/net11.0/Kestrel.Transport.IoUring.dll",
+      "length": 174592,
+      "name": "Kestrel.Transport.IoUring.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#lib/net11.0/Kestrel.Transport.IoUring.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 21734,
+      "fullName": "lib/net11.0/Kestrel.Transport.IoUring.xml",
+      "length": 106972,
+      "name": "Kestrel.Transport.IoUring.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.29.15.18.18/kestrel.transport.iouring.3.0.0.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12980,
+      "fullName": ".signature.p7s",
+      "length": 12980,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "io_uring",
+    "kestrel",
+    "aspnetcore",
+    "transport",
+    "linux",
+    "high-performance",
+    "networking"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}

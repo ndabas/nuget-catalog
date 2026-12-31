@@ -1,0 +1,182 @@
+{
+  "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json",
+  "@type": [
+    "PackageDetails",
+    "catalog:Permalink"
+  ],
+  "authors": "Marco Casamento and contributors,992582781",
+  "catalog:commitId": "65c7b250-e3b5-4a3d-bf67-df866afd8131",
+  "catalog:commitTimeStamp": "2026-12-31T09:00:50.3321368Z",
+  "created": "2026-12-31T08:56:07.673Z",
+  "description": "Hangfire Redis storage for .NET, .NET Core and ABP — production-hardened fork of Hangfire.Redis.StackExchange. Same namespace, drop-in replacement: uninstall the original package and install this one, no business code changes.\n      Fixes the production bugs the original left open: duplicate job execution after process kill, doubled dashboard counters, LIFO requeue order, Redis Cluster CROSSSLOT with a custom prefix, WRONGTYPE crashes on dirty keys, and silent worker stalls during Redis failover. 536 regression tests (transactional + non-transactional), verified on a real ABP project and against Redis connection loss.\n      ✨ Highlights:\n      - SkipRequeueOnTimeout option to avoid duplicate jobs when a worker process is killed\n      - Dirty-key WRONGTYPE defensive protection: log a warning instead of crashing the storage\n      - Resilience for Redis disconnect / failover scenarios, with automatic reconnect\n      Works with .NET / .NET Core / ABP vNext. Original upstream project: https://github.com/marcoCasamento/Hangfire.Redis.StackExchange\n      Main project: http://hangfire.io/",
+  "iconFile": "icon.png",
+  "id": "Fork.Hangfire.Redis.StackExchange.Enhanced",
+  "isPrerelease": false,
+  "lastEdited": "2026-12-31T09:00:45.517Z",
+  "licenseExpression": "LGPL-3.0-or-later",
+  "licenseUrl": "https://licenses.nuget.org/LGPL-3.0-or-later",
+  "listed": true,
+  "packageHash": "2KrG/sT9gpRyxRVbQS9oyw2EgahnEwIYZJLPQj2GTtj0XupY0QMJDlhXjuPTEijU83SrFu7eXnq4E/i6lBdCww==",
+  "packageHashAlgorithm": "SHA512",
+  "packageSize": 123986,
+  "projectUrl": "https://gitee.com/992582781/Hangfire.RedisStackExchange.ForkEnhanced",
+  "published": "2026-12-31T08:56:07.673Z",
+  "readmeFile": "README.md",
+  "releaseNotes": "2.0.6 — Diagnostics & Long-Running Job Boundary\n\n- Distributed lock: new RedisStorageOptions.LockHoldDuration (default 5 min) controls the hold duration of AcquireDistributedLock; a genuinely lost lock now logs a warning from Extend() instead of failing silently\n- Distributed lock: lock-acquire timeouts now log redisOwner / redisTtl / localHeld, so \"held by someone else\" and \"stale local registration\" can be told apart (still throws DistributedLockTimeoutException)\n- Queue wake-up: fixed a lost-wakeup window in WaitForJob — Reset now precedes draining the pending notification, so a job enqueued at the wrong microsecond no longer waits a full FetchTimeout\n- Configuration: warn when RedisStorageOptions leave Db unset while the connection string targets a non-zero database, preventing silent writes into db0\n- Statistics: timeout cleanup now sets TTLs on the stats:failed day/hour buckets (~1 month / 1 day), so these keys stop accumulating forever\n- Logging: clock-drift, stale server reference and failed TIME diagnostics are throttled to one warning per minute\n- Logging: non-transactional AnnounceServer warns instead of silently skipping when the queues key has a wrong type\n- Prefix: an empty hash tag \"{}\" is no longer accepted as a valid prefix, avoiding CROSSSLOT for multi-key operations on Redis Cluster\n- Docs: README documents the long-running job boundary (jobs over InvisibilityTimeout may be delivered twice), the no-auto-renewal lock boundary, and that RedisStorage does not own the connection\n\n中文摘要：本版补齐锁与时钟诊断（拿锁超时带 owner/TTL、丢锁不再静默、LockHoldDuration 可配），修复 WaitForJob 的丢唤醒窗口，给超时回收写入的统计桶补上过期时间，并修掉若干配置陷阱与日志噪音。\n\n2.0.5 — Cluster Failover Resilience\n\n- Fix [P1]: AnnounceServer accumulated queue entries on repeated announcements — both transactional and non-transactional paths now KeyDelete before ListRightPush, keeping server:{id}:queues at a constant length\n- Fix [P1]: timeout requeue deleted the flags before LREM, which caused duplicate execution when a Worker finished concurrently — HDEL moved into the Lua LREM-hit branch with a TYPE guard\n- Fix [P2]: RedisLock same-thread reentry returned a non-extendable instance and nested Dispose released the lock early — HeldLocks now uses ownerId + RefCount, and transient Extend failures no longer unregister the local entry\n- Fix [P0]: GetConnection() had no retry, so Workers stalled during failover — added 7-step exponential backoff (200ms/500ms/1s/3s/5s/10s/20s, ~40s total)\n- Fix [P2]: FetchNextJob retry window was too short — 5 → 7 attempts with two new steps (10s/20s), total window 10s → 40s\n- Fix: RefreshServerReference misjudged the handshake intermediate state — now uses multiplexer.IsConnected to check all endpoints, avoiding refreshes while TCP is up but AUTH/SELECT is not done\n- Fix: no listener for Redis reconnects — subscribes to ConnectionRestored/ConnectionFailed and logs structured events\n- Fix: Pub/Sub subscription died silently during failover — infinite exponential backoff resubscribe (capped at 30s, no longer exits after 6 attempts) plus a 30s IsConnected check that rebuilds the subscription\n- Fix: FetchedJobsWatcher flooded the log with per-queue lock timeouts during failover — pre-checks multiplexer.IsConnected and skips the cycle when disconnected\n- Fix [P3]: CreateJob and CreateExpiredJob handled Queue=null differently — unified to an explicit null check\n- Fix: duplicate INFO keys on a multi-module Redis Stack — split on the first colon only, plus GroupBy dedup\n- Fix [P1]: delayed jobs ran early — GetUtcDateTime() and Hangfire Core's score time source disagreed; it now always uses local DateTime.UtcNow plus a clock-offset diagnostic log\n- Fix [P1]: CROSSSLOT on Redis Cluster when a custom Prefix had no {} — the store normalizes it to {prefix}:, covering Lua, Compat and transaction paths\n- Fix: RedisQueue.RemoveFromQueue rethrew and caused duplicate execution — now logs an Error instead of throwing (leftover entries are cleaned by FetchedJobsWatcher next cycle)\n- Fix: jobs with SkipRequeueOnTimeout stayed in the processing set forever — both the Dispose and Watcher skip paths clear the processing set and mark the job Failed\n- Fix: dashboard counters and timeline buckets doubled — Hangfire.Core 1.8+ state handlers already maintain stats:<type> and the daily/hourly buckets, so three duplicate IncrementCounter calls were removed (requires Hangfire.Core >= 1.8)\n- Fix: FIFO queues got timeout retries pushed to the wrong end — requeue now follows the queue order: FIFO to the tail (LPUSH), LIFO to the head (RPUSH)\n- Fix: RedisLock reentry did not verify ownership — a thread-local hit is now validated with LockExtend first, so a lock taken over after expiry is no longer treated as \"already held\"\n- Fix: RedisSubscription.Unsubscribe(channel) removed other subscribers in the same process and the handle was unusable after Dispose — now unsubscribes by handler instance and Dispose only resets instead of disposing the SafeWaitHandle\n- Fix: FetchNextJob treated cancellation as a retryable error — OperationCanceledException now propagates before the backoff loop\n- Fix: completed jobs were requeued by the timeout mechanism — FetchedJobsWatcher checks the job State first and only cleans the dequeued entry for terminal jobs\n- Fix: TrimSet/TrimList ran as post-commit direct operations and swallowed failures — the dead branch was removed and failures now increment the stats:trim-failures counter for monitoring\n- Fix: deferred RemoveFromQueue used a single slot, so several jobs in one transaction overwrote each other — switched to List<IFetchedJob> and each entry is executed\n- Fix: RedisSubscription accumulated duplicate handlers on re-subscribe — the old subscription is unsubscribed before re-subscribing\n- Fix: RedisWriteOnlyTransaction.TrimList lacked the _database null guard that RemoveFromList has — added the null branch that falls back to ListTrimAsync\n\n中文摘要：本版主打故障转移韧性——连接与拉取加重试、Pub/Sub 订阅自动重订阅、超时重入队不再重复执行、Dashboard 计数不再翻倍、自定义前缀在集群下不再 CROSSSLOT，并重构了分布式锁的重入与续期语义。\n\n2.0.4 — Stability & Monitoring Enhancement\n\n- Bug 15 [P2]: _features[RemoveFromQueue] decoupled from Options.RemoveFromQueue — _features is always false (two-phase model), and Options.RemoveFromQueue only selects the Lua vs. Compat path\n- Bug 16 [P3]: processing set residuals after a crash — HandleRequeue now does SortedSetRemove, eliminating phantom dashboard entries\n- Bug 17 [P3]: lock renewal failure aborted the queue scan — degrades to break + Warn, processed jobs are kept and the rest wait for the next cycle\n\n中文摘要：本版解耦 RemoveFromQueue 的两层开关、补齐 processing 集合的崩溃残留清理、并把队列扫描中锁续期失败改为优雅降级（保留已处理结果，剩余留到下一轮）。\n\n2.0.3 — Full Code Audit & Bug Fix Release\n\n- Bug 1 [P0]: transaction commit order reversed — Commit() runs the transaction before direct ops so trim already includes the pushed elements\n- Bug 2 [P0]: off-by-one trimming — TrimList(key, 0, size-1) now keeps the intended number of elements\n- Bug 3 [P0]: Requeue() cleanup condition too strict — timestamp comparison removed; the dequeued entry and hash flags are always cleaned\n- Bug 4 [P0]: transaction return value unchecked — RemoveFromQueueCompat throws instead of silently skipping\n- Bug 5 [P1]: AwaitingJobs reported a fake LoadException — created only for real exceptions, removing misleading dashboard markers\n- Bug 6 [P2]: ExpiredJobsWatcher wasted a transaction — the wrapper is gone and ListRemove is called directly\n- Bug 7 [P2]: Dispose did not unsubscribe from Redis — an Unsubscribe fallback prevents server-side subscription leaks\n- Bug 8 [P2]: failed sorted set had no size limit — new FailedSetSize option plus TrimSet\n- Bug 9 [P2]: GetUtcDateTime broke when the server reference expired — three-step fallback: refresh reference → Time() → DateTime.UtcNow\n- Bug 11 [P3]: TrimSet(maxSize=0) cleared the whole set — added a maxSize <= 0 guard\n- Bug 12 [P2]: RedisLock.HeldLocks leaked memory — the finally block in Dispose guarantees HeldLocks.TryRemove\n- Bug 13 [P2]: Pub/Sub notifications were lost — WaitForJob pre-checks pendingQueue before Reset, eliminating cross-iteration signal loss\n- Bug 14 [P2]: RemoveFromQueue Lua PUBLISH message format differed from Compat — the Lua path publishes queue|jobId, matching the Compat path\n- Enhancement: RollbackFetchedJob log level — successful rollback raised from Debug to Info for production troubleshooting\n\n中文摘要：本版是全量代码审查后的修复版，集中处理事务提交顺序、Trim 差一错误、Requeue 清理条件、事务返回值校验、Awaiting 页虚假异常、HeldLocks 泄漏与 Pub/Sub 通知丢失等 14 项问题。\n\n2.0.0 — Production-Ready Release\n\nFull rebase from 1.12.0 with 17 P0/P1 bug fixes, transaction atomicity guarantee, full-pipeline NRE hardening and 294 test cases with 100% coverage. Fully backward compatible; production upgrade recommended.\n\n- Bug Fix #153: RemoveFromQueue Lua script compatibility\n- Bug Fix #154: HashEntry null values caused job enqueue failures\n- Bug Fix #159: Fetcher stalled silently during Redis failover\n- Bug Fix #160: FetchedJobsWatcher retrieved timed-out jobs without logging\n- Bug Fix #161: imbalanced fetch load in multi-AZ deployments (Jitter)\n- Bug Fix #162: Dashboard Awaiting page crashed with WRONGTYPE\n- Bug Fix #163: RedisLock renewal dead loop and Timer crash\n- Bug Fix #164: transaction atomicity broken in RedisWriteOnlyTransaction\n- Bug Fix #165: RedisConnection null NRE and GetStatistics parse crash\n- Bug Fix #166: full code audit — remaining NRE/crash risks hardened\n- Bug Fix #167: test consolidation and full validation (208 cases passing)\n- Bug Fix #168: ListTrim/ListRemove transaction atomicity and log path optimization\n- Bug Fix #169: FetchNextJob HashSet included in the retry logic, with a job rollback mechanism to prevent permanent job loss\n- Bug Fix #170: [ThreadStatic] Random seed uniqueness (Interlocked.Increment)\n- Bug Fix #171: SetRangeInHash exception protection and parameter validation\n- Bug Fix #172: GetJobData Redis exception protection (returns null instead of crashing)\n- Bug Fix #173: unified non-transactional branch logging in AnnounceServer/RemoveServer\n- Bug Fix #174: GetAllItemsFromSet/GetSetContains no longer misuse SortedSetScan (SetMembers/SetContains)\n- Bug Fix #175: FetchedJobsWatcher queue-level and job-level exception isolation\n- Bug Fix #176: RedisMonitoringApi full-pipeline key type checks to prevent Dashboard 500 crashes\n\n中文摘要：本版基于 1.12.0 全面重构，包含 17 项 P0/P1 Bug 修复、事务原子性保障、全链路 NRE 加固与 294 个测试用例 100% 覆盖，向后完全兼容，建议所有生产环境升级。\n\n1.12.0\n- Fix #153 and all the changes\n- Resume all changes after 1.9.3, realigning the code\n- Bump Hangfire to 1.8.12 and StackExchange.Redis to 2.7.33\n1.11.0\n- Fix #157 and bring back the code from 1.9.4\n- With this release I'm trying to start back from 1.9.4 (latest release \"approved for production\", as 1.9.5 got unlisted) and I'm willing to review and recommit the code from there, one commit after the other.\n- If anyone can help with testing, please drop a line to marco.casamento@gmail.com\n1.10.1-Beta2\n- Fix #153 appeared after the 1.10.0 release\n- Only updates to this version for testing purposes\n- PLEASE report any issues. Stick to 1.9.3 for production.\n1.10.0\n- Fix #135 -CHANGED BEHAVIOR- Library now requeues jobs from dead servers\n- Implement #150 (replace async Redis calls with sync ones)\n- Fix #148 (cannot schedule a job without specifying the queue)\n- Fix #142 (scheduled jobs returned incorrectly by the monitoring API)\n1.9.5 ---UNLISTED----\n- Address #139, support for netstandard2.0\n- Fix #145, added the job queue parameter to the job information\n- Update to Hangfire 1.8.12 and StackExchange.Redis to 2.7.33\n- Big thanks to @Lexy2 for all the work on this release.\n1.9.4\n- Update to Hangfire 1.8.7\n- Add support for all features defined for the storage in Hangfire 1.8.7\n- Update StackExchange.Redis to 2.7.10\n1.9.3\n- Fix the missing key prefixing ({hangfire}:) for GetSetCount and GetSetContains\n1.9.2\n- Failed jobs page lists new items first\n1.9.1\n- Downgrade to netStandard 2.0 for broader compatibility\n1.9\n- Switched AsyncLocal storage of the redis lock to ThreadLocal\n- BREAKING CHANGE: drop support for net461\n- Added compatibility with Hangfire.Core 1.8\n- BREAKING CHANGE: namespace changes to align with folders\n1.8.5\n- Speed up recurring job fetching\n1.8.4\n- Fix #90, #91 concurrent access on dictionary\n- Fix #94 occasional error in the monitoring API\n1.8.3\n- Removed the Newtonsoft.Json dependency\n1.8.2\n- Updated Hangfire to 1.7.11\n- Updated StackExchange.Redis to 2.1.30\n1.8.1\n- Updated Hangfire to 1.7.8\n- Fixed #82\n1.8.0\n- Updated StackExchange.Redis to 2.0\n1.7.2\n- Added support for LIFO queues\n- Added an option to not use transactions\n- Enabled sliding expiration for distributed locks\n- Added the expired jobs watcher to clean up the succeeded/deleted lists\n- Made the succeeded and deleted list sizes configurable\n- Fixed job state order\n- Excluded the Fetched property from job parameters\n1.7.1\n- Added the expired jobs watcher to clean up the succeeded/deleted lists\n1.7.0\n- Redis Cluster support\n- Update to VS2017",
+  "repository": {
+    "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#repository",
+    "commit": "828c8e3aa9d456e218e20bfb7c437c3b3b5085e1",
+    "type": "git",
+    "url": "https://gitee.com/992582781/Hangfire.RedisStackExchange.ForkEnhanced"
+  },
+  "verbatimVersion": "2.0.6",
+  "version": "2.0.6",
+  "dependencyGroups": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#dependencygroup/.netstandard2.0",
+      "@type": "PackageDependencyGroup",
+      "dependencies": [
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#dependencygroup/.netstandard2.0/hangfire.core",
+          "@type": "PackageDependency",
+          "id": "Hangfire.Core",
+          "range": "[1.8.18, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#dependencygroup/.netstandard2.0/newtonsoft.json",
+          "@type": "PackageDependency",
+          "id": "Newtonsoft.Json",
+          "range": "[13.0.3, )"
+        },
+        {
+          "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#dependencygroup/.netstandard2.0/stackexchange.redis",
+          "@type": "PackageDependency",
+          "id": "StackExchange.Redis",
+          "range": "[2.8.31, )"
+        }
+      ],
+      "targetFramework": ".NETStandard2.0"
+    }
+  ],
+  "packageEntries": [
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#Fork.Hangfire.Redis.StackExchange.Enhanced.nuspec",
+      "@type": "PackageEntry",
+      "compressedLength": 7491,
+      "fullName": "Fork.Hangfire.Redis.StackExchange.Enhanced.nuspec",
+      "length": 16455,
+      "name": "Fork.Hangfire.Redis.StackExchange.Enhanced.nuspec"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#lib/netstandard2.0/Hangfire.Redis.StackExchange.dll",
+      "@type": "PackageEntry",
+      "compressedLength": 49708,
+      "fullName": "lib/netstandard2.0/Hangfire.Redis.StackExchange.dll",
+      "length": 145920,
+      "name": "Hangfire.Redis.StackExchange.dll"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#lib/netstandard2.0/Hangfire.Redis.StackExchange.xml",
+      "@type": "PackageEntry",
+      "compressedLength": 17483,
+      "fullName": "lib/netstandard2.0/Hangfire.Redis.StackExchange.xml",
+      "length": 77283,
+      "name": "Hangfire.Redis.StackExchange.xml"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#LICENSE",
+      "@type": "PackageEntry",
+      "compressedLength": 2410,
+      "fullName": "LICENSE",
+      "length": 6869,
+      "name": "LICENSE"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#README.md",
+      "@type": "PackageEntry",
+      "compressedLength": 6960,
+      "fullName": "README.md",
+      "length": 18488,
+      "name": "README.md"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#icon.png",
+      "@type": "PackageEntry",
+      "compressedLength": 23976,
+      "fullName": "icon.png",
+      "length": 24569,
+      "name": "icon.png"
+    },
+    {
+      "@id": "https://api.nuget.org/v3/catalog0/data/2026.12.31.09.00.50/fork.hangfire.redis.stackexchange.enhanced.2.0.6.json#.signature.p7s",
+      "@type": "PackageEntry",
+      "compressedLength": 12984,
+      "fullName": ".signature.p7s",
+      "length": 12984,
+      "name": ".signature.p7s"
+    }
+  ],
+  "tags": [
+    "Hangfire",
+    "Redis",
+    "Hangfire-Redis",
+    "Hangfire.Redis",
+    "Hangfire.Redis.StackExchange",
+    "StackExchange-Redis",
+    "Background-Job",
+    "Task-Scheduler",
+    "Job-Scheduler",
+    "Redis-Storage",
+    "dotnet",
+    "csharp",
+    "Background-Tasks"
+  ],
+  "@context": {
+    "@vocab": "http://schema.nuget.org/schema#",
+    "catalog": "http://schema.nuget.org/catalog#",
+    "xsd": "http://www.w3.org/2001/XMLSchema#",
+    "dependencies": {
+      "@id": "dependency",
+      "@container": "@set"
+    },
+    "dependencyGroups": {
+      "@id": "dependencyGroup",
+      "@container": "@set"
+    },
+    "packageEntries": {
+      "@id": "packageEntry",
+      "@container": "@set"
+    },
+    "packageTypes": {
+      "@id": "packageType",
+      "@container": "@set"
+    },
+    "supportedFrameworks": {
+      "@id": "supportedFramework",
+      "@container": "@set"
+    },
+    "tags": {
+      "@id": "tag",
+      "@container": "@set"
+    },
+    "vulnerabilities": {
+      "@id": "vulnerability",
+      "@container": "@set"
+    },
+    "published": {
+      "@type": "xsd:dateTime"
+    },
+    "created": {
+      "@type": "xsd:dateTime"
+    },
+    "lastEdited": {
+      "@type": "xsd:dateTime"
+    },
+    "catalog:commitTimeStamp": {
+      "@type": "xsd:dateTime"
+    },
+    "reasons": {
+      "@container": "@set"
+    }
+  }
+}
